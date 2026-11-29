@@ -1,7 +1,7 @@
 // W's voice: a warm female Thai voice made on the server (Azure "Premwadee", or an ElevenLabs voice).
 // Not configured → 501, and the app falls back to the phone's own Thai voice.
 import { NextResponse } from "next/server";
-import { adminAuth } from "@/lib/server/admin";
+import { verifyIdToken } from "@/lib/server/admin";
 
 const xml = (s: string) => s.replace(/[<>&'"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", "'": "&apos;", '"': "&quot;" })[c]!);
 
@@ -13,7 +13,7 @@ export async function POST(req: Request) {
   if (!azure && !eleven) return NextResponse.json({ error: "voice not configured" }, { status: 501 });
   // signed-in users only (voice costs money per character)
   const token = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
-  const ok = token && process.env.FIREBASE_SERVICE_ACCOUNT ? await adminAuth().verifyIdToken(token).then(() => true, () => false) : false;
+  const ok = !!(await verifyIdToken(token));
   if (!ok) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
 
   const res = azure
