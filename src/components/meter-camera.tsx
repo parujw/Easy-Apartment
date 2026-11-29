@@ -6,7 +6,7 @@
 //    the previous reading (see placePhotos). The owner confirms the room for each photo.
 //  · ถ่ายรูปสมุด — a photo of the owner's handwritten logbook page (room + reading per line); AI reads every line.
 // Nothing is saved here: the numbers go into the meter page, where the owner checks them and saves as usual.
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { auth } from "@/lib/firebase";
 import { Btn, Pill, Sheet } from "@/components/ui";
 import { checkReading, matchSheet, placePhotos, used, type AiRead, type SheetRow, type MeterKind } from "@/lib/meter-ai";
@@ -110,6 +110,38 @@ export default function MeterCamera({ open, onClose, propertyId, rooms, onApply 
     run(key, data, kind, kind === "elec" ? room.elecPrev : room.waterPrev);
   }
 
+  // Photos tenants send in a personal LINE chat: copy the picture in LINE, then paste it here.
+  const [pasteMsg, setPasteMsg] = useState("");
+  async function pasteImage() {
+    setPasteMsg("");
+    try {
+      for (const item of await navigator.clipboard.read()) {
+        const type = item.types.find((t) => t.startsWith("image/"));
+        if (type) { onWalkPhoto(new File([await item.getType(type)], "paste", { type })); return; }
+      }
+      setPasteMsg("ยังไม่มีรูปที่คัดลอกไว้ ใน LINE กดค้างที่รูป แล้วเลือก “คัดลอก”");
+    } catch {
+      setPasteMsg("เครื่องนี้วางรูปไม่ได้ ใน LINE กดบันทึกรูปลงเครื่อง แล้วใช้ปุ่มอัปโหลดแทน");
+    }
+  }
+  // Ctrl/⌘+V on a computer
+  const walkPhoto = useRef(onWalkPhoto);
+  useEffect(() => { walkPhoto.current = onWalkPhoto; });
+  useEffect(() => {
+    if (mode !== "walk") return;
+    const onPaste = (e: ClipboardEvent) => {
+      const f = [...(e.clipboardData?.files ?? [])].find((x) => x.type.startsWith("image/"));
+      if (f) { e.preventDefault(); walkPhoto.current(f); }
+    };
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  }, [mode]);
+  /** Jump straight to a room (photos from tenants arrive in any order). */
+  function jumpTo(roomId: string) {
+    const i = steps.findIndex((s) => s.room.id === roomId && !(s.kind === "elec" ? s.room.elecDone : s.room.waterDone));
+    setStep(i >= 0 ? i : Math.max(0, steps.findIndex((s) => s.room.id === roomId)));
+  }
+
   async function onBulk(files: FileList) {
     const list = [...files];
     const made = await Promise.all(list.map(async (f) => ({ key: ++seq.current, ...(await shrink(f)) })));
@@ -185,7 +217,13 @@ export default function MeterCamera({ open, onClose, propertyId, rooms, onApply 
         current ? (
           <div className="rounded-[24px] bg-surface p-5 text-center ring-1 ring-line">
             <p className="text-sm text-muted">{step + 1} / {steps.length}</p>
-            <p className="mt-1 text-[40px] font-bold leading-none">{current.room.number}</p>
+            <label className="relative mx-auto mt-1 flex w-fit items-center gap-1">
+              <span className="text-[40px] font-bold leading-none">{current.room.number}</span>
+              <span className="text-muted" aria-hidden="true">▾</span>
+              <select aria-label="เปลี่ยนห้อง" className="absolute inset-0 opacity-0" value={current.room.id} onChange={(e) => jumpTo(e.target.value)}>
+                {rooms.map((r) => <option key={r.id} value={r.id}>{r.number} {r.name}</option>)}
+              </select>
+            </label>
             <p className="mt-1 text-muted">{current.room.name}</p>
             <p className="mt-3 text-xl font-bold">{current.kind === "elec" ? "⚡ มิเตอร์ไฟ" : "💧 มิเตอร์น้ำ"}</p>
             {Number.isFinite(current.kind === "elec" ? current.room.elecPrev : current.room.waterPrev) && (
@@ -199,11 +237,17 @@ export default function MeterCamera({ open, onClose, propertyId, rooms, onApply 
               <input type="file" accept="image/*" capture="environment" className="sr-only"
                 onChange={(e) => { const f = e.target.files?.[0]; if (f) onWalkPhoto(f); e.target.value = ""; }} />
             </label>
-            <label className="mt-2 flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-2xl bg-surface font-semibold text-ink ring-1 ring-line-2">
-              <GalleryIcon /> อัปโหลดรูป{LABEL[current.kind]}ห้องนี้
-              <input type="file" accept="image/*" className="sr-only" aria-label={`อัปโหลดรูปมิเตอร์${LABEL[current.kind]} ห้อง ${current.room.number}`}
-                onChange={(e) => { const f = e.target.files?.[0]; if (f) onWalkPhoto(f); e.target.value = ""; }} />
-            </label>
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              <label className="flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-2xl bg-surface font-semibold text-ink ring-1 ring-line-2">
+                <GalleryIcon /> อัปโหลด
+                <input type="file" accept="image/*" className="sr-only" aria-label={`อัปโหลดรูปมิเตอร์${LABEL[current.kind]} ห้อง ${current.room.number}`}
+                  onChange={(e) => { const f = e.target.files?.[0]; if (f) onWalkPhoto(f); e.target.value = ""; }} />
+              </label>
+              <button type="button" onClick={pasteImage} className="flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-surface font-semibold text-ink ring-1 ring-line-2">
+                <PasteIcon /> วางรูปที่คัดลอก
+              </button>
+            </div>
+            {pasteMsg && <p role="status" className="mt-1 text-[13px] text-warn-ink">{pasteMsg}</p>}
             <div className="mt-2 grid grid-cols-2 gap-2">
               <Btn kind="ghost" disabled={step === 0} onClick={() => setStep(step - 1)}>‹ ก่อนหน้า</Btn>
               <Btn kind="ghost" onClick={() => setStep(step + 1)}>ข้าม ›</Btn>
@@ -213,7 +257,13 @@ export default function MeterCamera({ open, onClose, propertyId, rooms, onApply 
           <div className="rounded-[24px] bg-surface p-5 text-center ring-1 ring-line">
             <p className="text-xl font-bold">ถ่ายครบทุกห้องแล้ว</p>
             <p className="text-muted">ตรวจเลขด้านล่าง แล้วกด “ใส่เลข”</p>
-            <Btn kind="text" onClick={() => setStep(0)}>กลับไปห้องแรก</Btn>
+            <label className="relative mt-2 inline-flex min-h-12 items-center gap-1 font-semibold text-brand">
+              เลือกห้องเพื่อถ่าย/วางรูปใหม่ ▾
+              <select aria-label="เลือกห้อง" className="absolute inset-0 opacity-0" value="" onChange={(e) => jumpTo(e.target.value)}>
+                <option value="" disabled>เลือกห้อง</option>
+                {rooms.map((r) => <option key={r.id} value={r.id}>{r.number} {r.name}</option>)}
+              </select>
+            </label>
           </div>
         )
       )}
@@ -339,6 +389,9 @@ export default function MeterCamera({ open, onClose, propertyId, rooms, onApply 
 
 function CamIcon() {
   return <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></svg>;
+}
+function PasteIcon() {
+  return <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="6" y="4" width="12" height="17" rx="2" /><path d="M9 4V3h6v1M9 11h6M9 15h4" /></svg>;
 }
 function BookIcon() {
   return <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 4h11a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2z" /><path d="M9 8h5M9 12h5M5 18a2 2 0 0 1 2-2h11" /></svg>;
