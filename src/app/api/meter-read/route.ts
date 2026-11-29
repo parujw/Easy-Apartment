@@ -3,7 +3,7 @@
 import { NextResponse } from "next/server";
 import Anthropic from "@anthropic-ai/sdk";
 import { memberRole } from "@/lib/server/admin";
-import type { AiRead } from "@/lib/meter-ai";
+import type { AiRead, SheetRow } from "@/lib/meter-ai";
 
 export const maxDuration = 60;
 
@@ -45,15 +45,57 @@ const SCHEMA = {
   },
 };
 
-type Body = { propertyId?: string; image?: string; mediaType?: string; kind?: "elec" | "water"; prev?: number };
+// A photo of the owner's handwritten logbook: many rooms on one page.
+const SHEET_SYSTEM = `You read handwritten meter logbooks from Thai apartment buildings. A page lists room numbers
+(e.g. 101, 102, 201) down the left, each followed by one or two meter readings on the same line.
+
+- Read every row from top to bottom, including rows written below a gap.
+- room: the room number exactly as written.
+- When a number is crossed out and another is written beside it, use the one that is NOT crossed out.
+- Ignore pale, mirrored numbers showing through from the other side of the paper, page headings, dates and totals.
+- Handwriting: tell 1 from 7, 4 from 9, 5 from 6, 0 from 6 by comparing with the same writer's digits elsewhere on the page.
+- Readings are digits only. If a reading cannot be read, give null.
+- unclear: true when any digit of that row needed a guess; note: one short Thai sentence saying which digit, else null.`;
+
+const SHEET_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["rows"],
+  properties: {
+    rows: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["room", "elec", "water", "unclear", "note"],
+        properties: {
+          room: { type: "string" },
+          elec: { type: ["string", "null"] },
+          water: { type: ["string", "null"] },
+          unclear: { type: "boolean" },
+          note: { type: ["string", "null"] },
+        },
+      },
+    },
+  },
+};
+const SHEET_KIND = {
+  elec: "This page is the electricity readings: put each row's reading in elec and set water to null.",
+  water: "This page is the water readings: put each row's reading in water and set elec to null.",
+  both: "Each row has an electricity and a water reading. Follow column headings (ไฟ / น้ำ / kWh / ลบ.ม.) if there are any; otherwise the first reading is electricity and the second is water.",
+};
+
+type Body = { propertyId?: string; image?: string; mediaType?: string; kind?: "elec" | "water"; prev?: number; mode?: "meter" | "sheet"; sheetKind?: "elec" | "water" | "both" };
 
 export async function POST(req: Request) {
   if (!process.env.ANTHROPIC_API_KEY) return NextResponse.json({ error: "AI ยังไม่ได้ตั้งค่า" }, { status: 501 });
   const b = (await req.json().catch(() => ({}))) as Body;
   if (!b.propertyId || !b.image || b.image.length > 6_000_000) return NextResponse.json({ error: "bad request" }, { status: 400 });
-  const media = b.mediaType === "image/png" || b.mediaType === "image/webp" ? b.mediaType : "image/jpeg";
+  const media: "image/jpeg" | "image/png" | "image/webp" = b.mediaType === "image/png" || b.mediaType === "image/webp" ? b.mediaType : "image/jpeg";
   // members of this building only (each photo costs money)
   if (!(await memberRole(req, b.propertyId).catch(() => null))) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+
+  if (b.mode === "sheet") return readSheet(b, media);
 
   const hint = [
     b.kind ? `This photo should be the ${b.kind === "elec" ? "electric" : "water"} meter.` : "This photo may be either meter.",
@@ -84,6 +126,35 @@ export async function POST(req: Request) {
       problem: j.problem?.trim() || (reading ? null : "อ่านเลขไม่ได้ ถ่ายใหม่อีกครั้ง"),
     };
     return NextResponse.json(out);
+  } catch (e) {
+    if (e instanceof Anthropic.RateLimitError) return NextResponse.json({ error: "AI ทำงานหนัก ลองใหม่อีกครั้ง" }, { status: 429 });
+    if (e instanceof Anthropic.APIError) return NextResponse.json({ error: `AI ${e.status ?? "error"}` }, { status: 502 });
+    if (e instanceof SyntaxError) return NextResponse.json({ error: "AI ตอบไม่ครบ ลองใหม่" }, { status: 502 });
+    throw e;
+  }
+}
+
+async function readSheet(b: Body, media: "image/jpeg" | "image/png" | "image/webp") {
+  const client = new Anthropic();
+  try {
+    const res = await client.beta.messages.create({
+      model: "claude-opus-5-5",
+      max_tokens: 16000,
+      betas: ["server-side-fallback-2026-07-01"],
+      fallbacks: "default",
+      system: SHEET_SYSTEM,
+      output_config: { effort: "high", format: { type: "json_schema", schema: SHEET_SCHEMA } },
+      messages: [{ role: "user", content: [
+        { type: "image", source: { type: "base64", media_type: media, data: b.image! } },
+        { type: "text", text: `Read every row of this logbook page. ${SHEET_KIND[b.sheetKind ?? "elec"]}` },
+      ] }],
+    });
+    if (res.stop_reason === "refusal") return NextResponse.json({ error: "AI อ่านรูปนี้ไม่ได้" }, { status: 422 });
+    const text = res.content.flatMap((c) => (c.type === "text" ? [c.text] : [])).join("");
+    const j = JSON.parse(text) as { rows: { room: string; elec: string | null; water: string | null; unclear: boolean; note: string | null }[] };
+    const clean = (v: string | null) => v?.replace(/\D/g, "") || null;
+    const rows: SheetRow[] = j.rows.map((r) => ({ room: r.room.trim(), elec: clean(r.elec), water: clean(r.water), unclear: r.unclear, note: r.note?.trim() || null }));
+    return NextResponse.json({ rows });
   } catch (e) {
     if (e instanceof Anthropic.RateLimitError) return NextResponse.json({ error: "AI ทำงานหนัก ลองใหม่อีกครั้ง" }, { status: 429 });
     if (e instanceof Anthropic.APIError) return NextResponse.json({ error: `AI ${e.status ?? "error"}` }, { status: 502 });

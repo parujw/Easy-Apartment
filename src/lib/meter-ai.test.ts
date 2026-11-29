@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { placePhotos, checkReading, used, type AiRead } from "./meter-ai.ts";
+import { placePhotos, checkReading, used, matchSheet, type AiRead } from "./meter-ai.ts";
 
 const r = (meter: AiRead["meter"], reading: string | null, confidence: AiRead["confidence"] = "high"): AiRead =>
   ({ meter, reading, confidence, problem: null });
@@ -34,4 +34,10 @@ test("checkReading flags going backwards, huge use and unsure reads", () => {
   assert.equal(checkReading("water", 312, 900), "ใช้เยอะผิดปกติ");
   assert.equal(checkReading("elec", 4520, 4600, r("elec", "4600", "low")), "รูปไม่ชัด ตรวจเลขอีกครั้ง");
   assert.equal(checkReading("elec", 4520, 4600, r("elec", "4600")), null);
+});
+
+test("logbook lines find their room however the number is written", () => {
+  const row = (room: string) => ({ room, elec: "1", water: null, unclear: false, note: null });
+  const got = matchSheet(rooms, [row("101"), row("102."), row("ห้อง 103"), row("504")]);
+  assert.deepEqual(got.map((g) => g.room?.id ?? null), ["a", "b", "c", null]);
 });

@@ -4,11 +4,12 @@
 //  · ถ่ายทีละห้อง — the app says which room and which meter, you take the photo, it moves on while AI reads.
 //  · เลือกรูปจากเครื่อง — photos already taken, in any order; AI reads each one and the room is guessed from
 //    the previous reading (see placePhotos). The owner confirms the room for each photo.
+//  · ถ่ายรูปสมุด — a photo of the owner's handwritten logbook page (room + reading per line); AI reads every line.
 // Nothing is saved here: the numbers go into the meter page, where the owner checks them and saves as usual.
 import { useRef, useState } from "react";
 import { auth } from "@/lib/firebase";
 import { Btn, Pill, Sheet } from "@/components/ui";
-import { checkReading, placePhotos, used, type AiRead, type MeterKind } from "@/lib/meter-ai";
+import { checkReading, matchSheet, placePhotos, used, type AiRead, type SheetRow, type MeterKind } from "@/lib/meter-ai";
 import { thb } from "@/lib/model";
 
 export type CamRoom = { id: string; number: string; name: string; elecPrev: number; waterPrev: number; elecDone: boolean; waterDone: boolean };
@@ -21,7 +22,7 @@ type Shot = {
 const LABEL: Record<MeterKind, string> = { elec: "ไฟ", water: "น้ำ" };
 
 /** Phone photos are 4000px+; the AI reads just as well at 1568px and the upload is ~10× smaller. */
-async function shrink(file: File): Promise<{ data: string; url: string }> {
+async function shrink(file: File, max = 1568): Promise<{ data: string; url: string }> {
   let src: CanvasImageSource & { width: number; height: number };
   try { src = await createImageBitmap(file, { imageOrientation: "from-image" }); }
   catch {
@@ -30,7 +31,7 @@ async function shrink(file: File): Promise<{ data: string; url: string }> {
     await img.decode();
     src = img;
   }
-  const s = Math.min(1, 1568 / Math.max(src.width, src.height));
+  const s = Math.min(1, max / Math.max(src.width, src.height));
   const c = document.createElement("canvas");
   c.width = Math.round(src.width * s); c.height = Math.round(src.height * s);
   c.getContext("2d")!.drawImage(src, 0, 0, c.width, c.height);
@@ -50,10 +51,28 @@ async function readPhoto(propertyId: string, data: string, kind?: MeterKind, pre
   return j as AiRead;
 }
 
+/** One reading taken from a logbook page. */
+type Line = { key: number; pageKey: number; roomText: string; roomId: string | null; kind: MeterKind; value: string; unclear: boolean; note: string | null; url: string };
+type Page = { key: number; url: string; data: string; status: "reading" | "done" | "error"; error?: string; kind: "elec" | "water" | "both" };
+
+async function readSheet(propertyId: string, data: string, sheetKind: Page["kind"]): Promise<SheetRow[]> {
+  const token = await auth().currentUser?.getIdToken();
+  const res = await fetch("/api/meter-read", {
+    method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ propertyId, image: data, mediaType: "image/jpeg", mode: "sheet", sheetKind }),
+  });
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(res.status === 501 ? "ยังไม่ได้เปิดใช้ AI (ต้องตั้งค่า ANTHROPIC_API_KEY)" : j.error || "อ่านรูปไม่ได้ ลองใหม่");
+  return (j.rows ?? []) as SheetRow[];
+}
+
 export default function MeterCamera({ open, onClose, propertyId, rooms, onApply }: {
   open: boolean; onClose: () => void; propertyId: string; rooms: CamRoom[]; onApply: (r: CamResult[]) => void;
 }) {
-  const [mode, setMode] = useState<"walk" | "bulk">("walk");
+  const [mode, setMode] = useState<"walk" | "bulk" | "sheet">("walk");
+  const [pages, setPages] = useState<Page[]>([]);
+  const [lines, setLines] = useState<Line[]>([]);
+  const [sheetKind, setSheetKind] = useState<Page["kind"]>("elec");
   const [shots, setShots] = useState<Shot[]>([]);
   const seq = useRef(0);
   const steps = rooms.flatMap((r) => (["elec", "water"] as const).map((kind) => ({ room: r, kind })));
@@ -103,26 +122,51 @@ export default function MeterCamera({ open, onClose, propertyId, rooms, onApply 
     }));
   }
 
+  async function runPage(pg: Page) {
+    setPages((all) => all.map((x) => (x.key === pg.key ? { ...x, status: "reading", error: undefined } : x)));
+    try {
+      const rows = await readSheet(propertyId, pg.data, pg.kind);
+      const found: Line[] = matchSheet(rooms, rows).flatMap(({ row, room }) => (["elec", "water"] as const)
+        .filter((k) => row[k] !== null)
+        .map((k) => ({ key: ++seq.current, pageKey: pg.key, roomText: row.room, roomId: room?.id ?? null, kind: k,
+          value: String(Number(row[k])), unclear: row.unclear, note: row.note, url: pg.url })));
+      // a later page wins over an earlier one for the same room and meter
+      setLines((all) => [...all.filter((l) => l.pageKey !== pg.key && !found.some((f) => f.roomId && f.roomId === l.roomId && f.kind === l.kind)), ...found]);
+      setPages((all) => all.map((x) => (x.key === pg.key ? { ...x, status: "done" } : x)));
+    } catch (e) {
+      setPages((all) => all.map((x) => (x.key === pg.key ? { ...x, status: "error", error: (e as Error).message } : x)));
+    }
+  }
+  async function onPage(file: File) {
+    const { data, url } = await shrink(file);
+    const pg: Page = { key: ++seq.current, url, data, status: "reading", kind: sheetKind };
+    setPages((all) => [...all, pg]);
+    runPage(pg);
+  }
+  const lineReady = lines.filter((l) => l.roomId && l.value.trim() !== "" && Number.isFinite(Number(l.value)));
+  const lineNote = (l: Line) => checkReading(l.kind, prevOf(l.roomId ?? "", l.kind), Number(l.value), { meter: l.kind, reading: l.value, confidence: l.unclear ? "medium" : "high", problem: l.note });
+
   const ready = shots.filter((s) => s.roomId && s.kind && s.value.trim() !== "" && Number.isFinite(Number(s.value)));
   function finish() {
     onApply(ready.map((s) => ({
       roomId: s.roomId, kind: s.kind as MeterKind, value: s.value.trim(), photo: s.url,
       note: checkReading(s.kind as MeterKind, prevOf(s.roomId, s.kind), Number(s.value), s.ai),
-    })));
+    })).concat(lineReady.map((l) => ({ roomId: l.roomId!, kind: l.kind, value: l.value.trim(), photo: l.url, note: lineNote(l) }))));
     onClose();
   }
-  const reading = shots.filter((s) => s.status === "reading").length;
+  const reading = shots.filter((s) => s.status === "reading").length + pages.filter((p) => p.status === "reading").length;
 
   const current = steps[step];
-  const footer = !shots.length ? undefined : (
-    <Btn className="w-full" disabled={!ready.length} onClick={finish}>
-      {reading ? `AI กำลังอ่าน ${reading} รูป · ` : ""}ใส่เลข {ready.length} ค่า
+  const count = ready.length + lineReady.length;
+  const footer = !shots.length && !pages.length ? undefined : (
+    <Btn className="w-full" disabled={!count} onClick={finish}>
+      {reading ? `AI กำลังอ่าน ${reading} รูป · ` : ""}ใส่เลข {count} ค่า
     </Btn>
   );
 
   return (
     <Sheet open={open} onClose={onClose} title="AI จดมิเตอร์" footer={footer}
-      back={mode === "bulk" && !shots.length ? { label: "กลับ", onClick: () => setMode("walk") } : undefined}>
+      back={mode !== "walk" && !shots.length && !pages.length ? { label: "กลับ", onClick: () => setMode("walk") } : undefined}>
       {mode === "walk" && (
         current ? (
           <div className="rounded-[24px] bg-surface p-5 text-center ring-1 ring-line">
@@ -161,11 +205,74 @@ export default function MeterCamera({ open, onClose, propertyId, rooms, onApply 
       )}
 
       {mode === "walk" && !shots.length && (
+        <button className="mt-2 flex min-h-12 w-full items-center justify-center gap-2 font-semibold text-brand" onClick={() => setMode("sheet")}>
+          <BookIcon /> จดลงสมุดไว้แล้ว ถ่ายรูปสมุด
+        </button>
+      )}
+      {mode === "walk" && !shots.length && (
         <label className="mt-2 flex min-h-12 cursor-pointer items-center justify-center gap-2 font-semibold text-brand">
           <GalleryIcon /> มีรูปถ่ายไว้แล้ว เลือกจากเครื่อง
           <input type="file" accept="image/*" multiple className="sr-only" onChange={(e) => { if (e.target.files?.length) { setMode("bulk"); onBulk(e.target.files); } e.target.value = ""; }} />
         </label>
       )}
+      {mode === "sheet" && (
+        <div className="rounded-[24px] bg-surface p-5 ring-1 ring-line">
+          <p className="font-semibold">หน้านี้จดมิเตอร์อะไร</p>
+          <div className="mt-2 grid grid-cols-3 gap-1 rounded-2xl bg-background p-1" role="radiogroup" aria-label="หน้านี้จดมิเตอร์อะไร">
+            {([["elec", "ไฟ"], ["water", "น้ำ"], ["both", "ไฟ + น้ำ"]] as const).map(([k, t]) => (
+              <button key={k} role="radio" aria-checked={sheetKind === k} onClick={() => setSheetKind(k)}
+                className={`min-h-11 rounded-xl font-semibold ${sheetKind === k ? "bg-surface text-ink shadow-sm ring-1 ring-line-2" : "text-muted"}`}>{t}</button>
+            ))}
+          </div>
+          <p className="mt-2 text-[13px] text-muted">{sheetKind === "both" ? "แต่ละบรรทัดมีเลขห้อง ตามด้วยเลขไฟ แล้วเลขน้ำ" : "แต่ละบรรทัดมีเลขห้อง ตามด้วยเลขมิเตอร์"} · ถ่ายตรงๆ ให้เห็นทั้งหน้า เลขที่ขีดฆ่า AI จะใช้เลขที่เขียนใหม่</p>
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            <label className="flex min-h-14 cursor-pointer items-center justify-center gap-2 rounded-2xl bg-brand font-bold text-white active:bg-brand-dark">
+              <CamIcon /> ถ่ายรูปสมุด
+              <input type="file" accept="image/*" capture="environment" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; if (f) onPage(f); e.target.value = ""; }} />
+            </label>
+            <label className="flex min-h-14 cursor-pointer items-center justify-center gap-2 rounded-2xl bg-surface font-semibold ring-1 ring-line-2">
+              <GalleryIcon /> อัปโหลด
+              <input type="file" accept="image/*" multiple aria-label="อัปโหลดรูปสมุดจดมิเตอร์" className="sr-only" onChange={(e) => { for (const f of e.target.files ?? []) onPage(f); e.target.value = ""; }} />
+            </label>
+          </div>
+          {pages.map((pg, i) => (
+            <div key={pg.key} className="mt-3 flex items-center gap-3 text-sm">
+              <a href={pg.url} target="_blank" rel="noreferrer" className="shrink-0">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={pg.url} alt={`รูปสมุดหน้า ${i + 1}`} className="h-14 w-11 rounded-lg object-cover" />
+              </a>
+              {pg.status === "reading" && <span className="flex items-center gap-2 text-muted"><span className="ea-spin h-4 w-4 rounded-full border-2 border-brand border-t-transparent" /> AI กำลังอ่านทั้งหน้า…</span>}
+              {pg.status === "done" && <span className="text-brand">อ่านได้ {lines.filter((l) => l.pageKey === pg.key).length} ค่า</span>}
+              {pg.status === "error" && <span className="text-bad-ink">{pg.error} <button className="min-h-10 font-semibold text-brand underline" onClick={() => runPage(pg)}>ลองใหม่</button></span>}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {lines.length > 0 && (
+        <ul className="mt-3 divide-y divide-line overflow-hidden rounded-[20px] bg-surface ring-1 ring-line">
+          {[...lines].sort((a, b) => a.roomText.localeCompare(b.roomText, "th", { numeric: true }) || a.kind.localeCompare(b.kind)).map((l) => {
+            const prev = prevOf(l.roomId ?? "", l.kind);
+            const warn = l.roomId && l.value ? lineNote(l) : null;
+            return (
+              <li key={l.key} className={`flex items-center gap-3 px-3 py-2 ${l.roomId ? "" : "opacity-55"}`}>
+                <span className="w-16 shrink-0"><b className="block leading-tight">{l.roomText}</b><span className="text-[13px] text-muted">{LABEL[l.kind]}</span></span>
+                <div className="min-w-0 flex-1">
+                  <input aria-label={`${LABEL[l.kind]} ห้อง ${l.roomText}`} inputMode="numeric" disabled={!l.roomId}
+                    className="num block min-h-11 w-full rounded-xl bg-background px-3 text-lg font-bold text-ink outline-none focus:ring-2 focus:ring-brand"
+                    value={l.value} onChange={(e) => setLines((all) => all.map((x) => (x.key === l.key ? { ...x, value: e.target.value, unclear: false, note: null } : x)))} />
+                  <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[13px]">
+                    {!l.roomId && <span className="text-muted">ไม่มีในรายการที่ต้องจด (ห้องว่าง หรือออกบิลแล้ว)</span>}
+                    {l.roomId && Number.isFinite(prev) && l.value && <span className="num text-muted">ครั้งก่อน {thb(prev)} · ใช้ {thb(used(prev, Number(l.value)))}</span>}
+                    {warn && <Pill tone="warn">{warn}</Pill>}
+                  </div>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
       {shots.length > 0 && (
         <ul className="mt-3 space-y-2">
           {shots.map((s) => {
@@ -218,6 +325,9 @@ export default function MeterCamera({ open, onClose, propertyId, rooms, onApply 
 
 function CamIcon() {
   return <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></svg>;
+}
+function BookIcon() {
+  return <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 4h11a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2z" /><path d="M9 8h5M9 12h5M5 18a2 2 0 0 1 2-2h11" /></svg>;
 }
 function GalleryIcon() {
   return <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" /><circle cx="9" cy="10" r="1.8" /><path d="M21 16l-5-5-9 9" /></svg>;

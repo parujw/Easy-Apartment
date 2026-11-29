@@ -64,3 +64,13 @@ export function checkReading(kind: MeterKind, prev: number, curr: number, ai?: A
   if (ai?.confidence === "medium") return ai.problem || "ตรวจเลขอีกครั้ง";
   return null;
 }
+
+/** One line of a handwritten logbook page, as the AI read it. */
+export type SheetRow = { room: string; elec: string | null; water: string | null; unclear: boolean; note: string | null };
+
+const roomKey = (s: string) => s.replace(/\D/g, "").replace(/^0+(?=\d)/, "");
+/** Find the room each logbook line belongs to ("ห้อง 101", "101." and "101" all match room 101). */
+export function matchSheet<R extends { id: string; number: string }>(rooms: R[], rows: SheetRow[]): { row: SheetRow; room: R | null }[] {
+  const by = new Map(rooms.map((r) => [roomKey(r.number), r]));
+  return rows.map((row) => ({ row, room: by.get(roomKey(row.room)) ?? null }));
+}
