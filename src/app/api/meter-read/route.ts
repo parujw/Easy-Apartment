@@ -15,7 +15,7 @@ faceplate: four black drums with white digits, then a fifth drum in a separate s
 that fifth drum is tenths, never part of the reading. Some meters are digital LCDs instead.
 These numbers on the same meter are NOT the reading: the 6–8 digit serial number on the nameplate (e.g. 8947836),
 ratings such as 220 V, 5(15) A, 50 Hz, 1200 rev/kWh, the year (e.g. 1997), CLASS and TYPE. Large stuck-on or painted
-numbers on the glass or the case (e.g. 203) are the room number — report them as room_label.
+numbers on the glass or the case (e.g. 203) are an equipment number — ignore them too.
 Through the curved glass and at an angle, drums can look squashed, mirrored or caught half-way between two digits.
 Read each drum on its own, left to right.
 
@@ -31,18 +31,16 @@ Report the whole-number reading only:
 When the request gives a previous reading, use it only to settle a digit that sits between two numbers. Do not copy it, and do not make the new reading fit it.
 
 confidence: "high" when every digit is sharp; "medium" when one digit needed judgment; "low" when the photo is blurred, dark, glared or cut off.
-room_label: a room number written on or right beside the meter (sticker, marker, plate), else null. Never use the meter's serial number.
 problem: null when all is clear; otherwise one short sentence in Thai for a building owner, e.g. "รูปเบลอ ถ่ายใหม่ใกล้ขึ้น" or "เลขหลักสุดท้ายอยู่ระหว่าง 3 กับ 4".`;
 
 const SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["meter", "reading", "confidence", "room_label", "problem"],
+  required: ["meter", "reading", "confidence", "problem"],
   properties: {
     meter: { type: "string", enum: ["electric", "water", "unknown"] },
     reading: { type: ["string", "null"], description: "whole-number digits only" },
     confidence: { type: "string", enum: ["high", "medium", "low"] },
-    room_label: { type: ["string", "null"] },
     problem: { type: ["string", "null"] },
   },
 };
@@ -78,12 +76,12 @@ export async function POST(req: Request) {
     });
     if (res.stop_reason === "refusal") return NextResponse.json({ error: "AI อ่านรูปนี้ไม่ได้" }, { status: 422 });
     const text = res.content.flatMap((c) => (c.type === "text" ? [c.text] : [])).join("");
-    const j = JSON.parse(text) as { meter: string; reading: string | null; confidence: AiRead["confidence"]; room_label: string | null; problem: string | null };
+    const j = JSON.parse(text) as { meter: string; reading: string | null; confidence: AiRead["confidence"]; problem: string | null };
     const reading = j.reading?.replace(/\D/g, "") || null;
     const out: AiRead = {
       meter: j.meter === "electric" ? "elec" : j.meter === "water" ? "water" : "unknown",
       reading, confidence: reading ? j.confidence : "low",
-      roomLabel: j.room_label?.trim() || null, problem: j.problem?.trim() || (reading ? null : "อ่านเลขไม่ได้ ถ่ายใหม่อีกครั้ง"),
+      problem: j.problem?.trim() || (reading ? null : "อ่านเลขไม่ได้ ถ่ายใหม่อีกครั้ง"),
     };
     return NextResponse.json(out);
   } catch (e) {

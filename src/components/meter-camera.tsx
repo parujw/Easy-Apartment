@@ -2,8 +2,8 @@
 
 // AI meter reading. Two ways in:
 //  · ถ่ายทีละห้อง — the app says which room and which meter, you take the photo, it moves on while AI reads.
-//  · เลือกรูปจากเครื่อง — photos already taken, in any order; AI reads each one and finds its room from the
-//    room number in the picture or from the previous reading (see placePhotos).
+//  · เลือกรูปจากเครื่อง — photos already taken, in any order; AI reads each one and the room is guessed from
+//    the previous reading (see placePhotos). The owner confirms the room for each photo.
 // Nothing is saved here: the numbers go into the meter page, where the owner checks them and saves as usual.
 import { useRef, useState } from "react";
 import { auth } from "@/lib/firebase";
@@ -53,7 +53,7 @@ async function readPhoto(propertyId: string, data: string, kind?: MeterKind, pre
 export default function MeterCamera({ open, onClose, propertyId, rooms, onApply }: {
   open: boolean; onClose: () => void; propertyId: string; rooms: CamRoom[]; onApply: (r: CamResult[]) => void;
 }) {
-  const [mode, setMode] = useState<"pick" | "walk" | "bulk">("pick");
+  const [mode, setMode] = useState<"walk" | "bulk">("walk");
   const [shots, setShots] = useState<Shot[]>([]);
   const seq = useRef(0);
   const steps = rooms.flatMap((r) => (["elec", "water"] as const).map((kind) => ({ room: r, kind })));
@@ -114,7 +114,7 @@ export default function MeterCamera({ open, onClose, propertyId, rooms, onApply 
   const reading = shots.filter((s) => s.status === "reading").length;
 
   const current = steps[step];
-  const footer = mode === "pick" ? undefined : (
+  const footer = !shots.length ? undefined : (
     <Btn className="w-full" disabled={!ready.length} onClick={finish}>
       {reading ? `AI กำลังอ่าน ${reading} รูป · ` : ""}ใส่เลข {ready.length} ค่า
     </Btn>
@@ -122,23 +122,7 @@ export default function MeterCamera({ open, onClose, propertyId, rooms, onApply 
 
   return (
     <Sheet open={open} onClose={onClose} title="AI จดมิเตอร์" footer={footer}
-      back={mode !== "pick" && !shots.length ? { label: "กลับ", onClick: () => setMode("pick") } : undefined}>
-      {mode === "pick" && (
-        <div className="space-y-2.5">
-          <p className="text-muted">ถ่ายรูปหน้าปัดมิเตอร์ แล้ว AI อ่านเลขให้ รูปไฟกับรูปน้ำแยกกันได้เลย เลขจะเข้าไปในหน้าจดมิเตอร์ให้ตรวจก่อนบันทึก</p>
-          <button className="flex w-full items-center gap-3 rounded-[20px] bg-surface p-4 text-left ring-1 ring-line" onClick={() => setMode("walk")}>
-            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-brand-soft text-brand"><CamIcon /></span>
-            <span><b className="block text-[17px]">ถ่ายทีละห้อง</b><span className="text-sm text-muted">เดินจดตอนนี้ แอปบอกว่าห้องไหน มิเตอร์อะไร</span></span>
-          </button>
-          <label className="flex w-full cursor-pointer items-center gap-3 rounded-[20px] bg-surface p-4 ring-1 ring-line">
-            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-brand-soft text-brand"><GalleryIcon /></span>
-            <span><b className="block text-[17px]">เลือกรูปจากเครื่อง</b><span className="text-sm text-muted">ถ่ายไว้แล้ว เลือกได้หลายรูป ไม่ต้องเรียง AI หาห้องให้</span></span>
-            <input type="file" accept="image/*" multiple className="sr-only" onChange={(e) => { if (e.target.files?.length) { setMode("bulk"); onBulk(e.target.files); } e.target.value = ""; }} />
-          </label>
-          <p className="px-1 pt-1 text-[13px] text-muted">ถ่ายให้เห็นตัวเลขชัด ไม่มีแสงสะท้อน ถ้าแปะเลขห้องไว้ข้างมิเตอร์ ให้ติดเลขห้องมาในรูปด้วย AI จะจับคู่ได้แม่นขึ้น</p>
-        </div>
-      )}
-
+      back={mode === "bulk" && !shots.length ? { label: "กลับ", onClick: () => setMode("walk") } : undefined}>
       {mode === "walk" && (
         current ? (
           <div className="rounded-[24px] bg-surface p-5 text-center ring-1 ring-line">
@@ -150,7 +134,7 @@ export default function MeterCamera({ open, onClose, propertyId, rooms, onApply 
               <p className="num text-sm text-muted">ครั้งก่อน {thb(current.kind === "elec" ? current.room.elecPrev : current.room.waterPrev)}</p>
             )}
             <p className="mt-2 text-[13px] text-muted">{current.kind === "elec"
-              ? "ถ่ายใกล้ๆ ให้ช่องตัวเลขใต้คำว่า kWh ชัด ถ้ามีเลขห้องติดที่ตัวมิเตอร์ ให้ติดมาในรูปด้วย"
+              ? "ถ่ายใกล้ๆ ให้ช่องตัวเลขใต้คำว่า kWh ชัด"
               : "ถ่ายตรงหน้าปัด ให้เห็นเลขสีดำชัด ไม่มีเงาหรือแสงสะท้อน"} แตะจอให้โฟกัสก่อนกดถ่าย</p>
             <label className="mt-3 flex min-h-16 cursor-pointer items-center justify-center gap-2 rounded-2xl bg-brand text-lg font-bold text-white active:bg-brand-dark">
               <CamIcon /> ถ่ายรูป{LABEL[current.kind]}
@@ -171,6 +155,12 @@ export default function MeterCamera({ open, onClose, propertyId, rooms, onApply 
         )
       )}
 
+      {mode === "walk" && !shots.length && (
+        <label className="mt-2 flex min-h-12 cursor-pointer items-center justify-center gap-2 font-semibold text-brand">
+          <GalleryIcon /> มีรูปถ่ายไว้แล้ว เลือกจากเครื่อง
+          <input type="file" accept="image/*" multiple className="sr-only" onChange={(e) => { if (e.target.files?.length) { setMode("bulk"); onBulk(e.target.files); } e.target.value = ""; }} />
+        </label>
+      )}
       {shots.length > 0 && (
         <ul className="mt-3 space-y-2">
           {shots.map((s) => {
@@ -207,7 +197,7 @@ export default function MeterCamera({ open, onClose, propertyId, rooms, onApply 
                       <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[13px]">
                         {Number.isFinite(prev) && s.value && <span className="num text-muted">ใช้ {thb(used(prev, Number(s.value)))} หน่วย</span>}
                         {warn ? <Pill tone="warn">{warn}</Pill> : s.value ? <Pill tone="ok">อ่านชัด</Pill> : <Pill tone="bad">{s.ai?.problem ?? "อ่านเลขไม่ได้"}</Pill>}
-                        {mode === "bulk" && !s.roomId && s.value && <Pill tone="muted">หาห้องไม่เจอ เลือกเอง</Pill>}
+                        {mode === "bulk" && !s.roomId && s.value && <Pill tone="muted">เลือกห้องเอง</Pill>}
                       </div>
                     </>
                   )}

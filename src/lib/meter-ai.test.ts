@@ -2,8 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { placePhotos, checkReading, used, type AiRead } from "./meter-ai.ts";
 
-const r = (meter: AiRead["meter"], reading: string | null, roomLabel: string | null = null, confidence: AiRead["confidence"] = "high"): AiRead =>
-  ({ meter, reading, confidence, roomLabel, problem: null });
+const r = (meter: AiRead["meter"], reading: string | null, confidence: AiRead["confidence"] = "high"): AiRead =>
+  ({ meter, reading, confidence, problem: null });
 const rooms = [
   { id: "a", number: "101", elecPrev: 4520, waterPrev: 312 },
   { id: "b", number: "102", elecPrev: 8810, waterPrev: 95 },
@@ -15,10 +15,6 @@ test("photos in any order land on the room whose previous reading they follow", 
   assert.deepEqual(got.map((p) => [p.photo, p.roomId, p.kind]), [[0, "c", "water"], [1, "b", "elec"], [2, "a", "elec"], [3, "a", "water"], [4, "c", "elec"], [5, "b", "water"]]);
 });
 
-test("a room number in the photo wins over the closest number", () => {
-  const got = placePhotos(rooms, [r("elec", "4600", "ห้อง 103")]);
-  assert.deepEqual(got, [{ photo: 0, roomId: "c", kind: "elec", how: "label" }]);
-});
 
 test("unreadable or unbelievable photos are left for the owner", () => {
   assert.deepEqual(placePhotos(rooms, [r("elec", null), r("elec", "99999"), null]), []);
@@ -36,6 +32,6 @@ test("meter rollover counts as small use", () => {
 test("checkReading flags going backwards, huge use and unsure reads", () => {
   assert.equal(checkReading("elec", 4520, 4400), "น้อยกว่าเลขครั้งก่อน");
   assert.equal(checkReading("water", 312, 900), "ใช้เยอะผิดปกติ");
-  assert.equal(checkReading("elec", 4520, 4600, r("elec", "4600", null, "low")), "รูปไม่ชัด ตรวจเลขอีกครั้ง");
+  assert.equal(checkReading("elec", 4520, 4600, r("elec", "4600", "low")), "รูปไม่ชัด ตรวจเลขอีกครั้ง");
   assert.equal(checkReading("elec", 4520, 4600, r("elec", "4600")), null);
 });

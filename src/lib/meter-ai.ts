@@ -8,42 +8,29 @@ export type AiRead = {
   /** whole-number part of the reading, digits only (leading zeros kept); null = could not read */
   reading: string | null;
   confidence: "high" | "medium" | "low";
-  /** a room number written next to the meter, if one is visible */
-  roomLabel: string | null;
   /** short Thai note when something is off (blurry, glare, digit between two numbers…) */
   problem: string | null;
 };
 
 export type RoomPrev = { id: string; number: string; elecPrev: number; waterPrev: number };
-export type Placed = { photo: number; roomId: string; kind: MeterKind; how: "label" | "number" };
+export type Placed = { photo: number; roomId: string; kind: MeterKind };
 
 /** Highest believable use in one month; above this the photo is not matched by number. */
 export const MAX_USE: Record<MeterKind, number> = { elec: 1500, water: 150 };
 const ROLL = 100000; // 5-digit meters roll over to 00000
 
-const digits = (s: string) => s.replace(/\D/g, "").replace(/^0+(?=\d)/, "");
 /** Units used since the previous reading, allowing for a meter that rolled over. */
 export const used = (prev: number, curr: number) => (curr >= prev ? curr - prev : curr + ROLL - prev);
 
 /**
- * Put photos taken in any order on rooms. A room number visible in the photo wins; otherwise each photo goes
- * to the room whose previous reading it follows most closely (meter numbers differ a lot between rooms, so
- * "smallest believable use" is a strong match). Photos that fit nowhere are left for the owner to place.
+ * Put photos taken in any order on rooms: each photo goes to the room whose previous reading it follows most
+ * closely (meter numbers differ a lot between rooms, so "smallest believable use" is a strong match). Numbers
+ * stuck on the meters are not room numbers, so they are not used. Photos that fit nowhere are left for the owner.
  */
 export function placePhotos(rooms: RoomPrev[], reads: (AiRead | null)[]): Placed[] {
   const out: Placed[] = [];
   const taken = new Set<string>(); // `${roomId}:${kind}`
   const done = new Set<number>();
-  const byNumber = new Map(rooms.map((r) => [digits(r.number), r]));
-
-  reads.forEach((r, i) => {
-    if (!r || r.reading === null || r.meter === "unknown" || !r.roomLabel) return;
-    const room = byNumber.get(digits(r.roomLabel));
-    if (!room || taken.has(`${room.id}:${r.meter}`)) return;
-    taken.add(`${room.id}:${r.meter}`); done.add(i);
-    out.push({ photo: i, roomId: room.id, kind: r.meter, how: "label" });
-  });
-
   type Cand = { photo: number; roomId: string; kind: MeterKind; use: number };
   const cands: Cand[] = [];
   reads.forEach((r, i) => {
@@ -62,7 +49,7 @@ export function placePhotos(rooms: RoomPrev[], reads: (AiRead | null)[]): Placed
   for (const c of cands) {
     if (done.has(c.photo) || taken.has(`${c.roomId}:${c.kind}`)) continue;
     done.add(c.photo); taken.add(`${c.roomId}:${c.kind}`);
-    out.push({ photo: c.photo, roomId: c.roomId, kind: c.kind, how: "number" });
+    out.push({ photo: c.photo, roomId: c.roomId, kind: c.kind });
   }
   return out.sort((a, b) => a.photo - b.photo);
 }
