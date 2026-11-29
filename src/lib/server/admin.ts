@@ -24,7 +24,10 @@ export async function verifyIdToken(token: string | null | undefined): Promise<s
   try {
     const { payload } = await jwtVerify(token, googleKeys, { issuer: `https://securetoken.google.com/${pid}`, audience: pid, algorithms: ["RS256"] });
     return typeof payload.sub === "string" && payload.sub ? payload.sub : null;
-  } catch { return null; }
+  } catch (e) {
+    console.warn("verifyIdToken:", (e as Error).message, "project", pid);
+    return null;
+  }
 }
 
 /** The signed-in user (Firebase ID token in Authorization: Bearer) and their role in a property. */

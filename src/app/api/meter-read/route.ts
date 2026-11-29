@@ -2,7 +2,7 @@
 // Needs ANTHROPIC_API_KEY in Vercel (sensitive). Not set → 501 and the app keeps manual typing.
 import { NextResponse } from "next/server";
 import Anthropic from "@anthropic-ai/sdk";
-import { memberRole } from "@/lib/server/admin";
+import { verifyIdToken } from "@/lib/server/admin";
 import type { AiRead, SheetRow } from "@/lib/meter-ai";
 
 export const maxDuration = 60;
@@ -92,8 +92,13 @@ export async function POST(req: Request) {
   const b = (await req.json().catch(() => ({}))) as Body;
   if (!b.propertyId || !b.image || b.image.length > 6_000_000) return NextResponse.json({ error: "bad request" }, { status: 400 });
   const media: "image/jpeg" | "image/png" | "image/webp" = b.mediaType === "image/png" || b.mediaType === "image/webp" ? b.mediaType : "image/jpeg";
-  // members of this building only (each photo costs money)
-  if (!(await memberRole(req, b.propertyId).catch(() => null))) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  // signed-in users only (each photo costs money). Anyone can open a building, so a membership check would add
+  // nothing here, and it needs FIREBASE_SERVICE_ACCOUNT; the ID token alone is checked against Google's keys.
+  const uid = await verifyIdToken(req.headers.get("authorization")?.replace(/^Bearer\s+/i, ""));
+  if (!uid) {
+    console.warn("meter-read: rejected token", req.headers.get("authorization") ? "invalid" : "missing");
+    return NextResponse.json({ error: "กรุณาออกจากระบบแล้วเข้าใหม่" }, { status: 401 });
+  }
 
   if (b.mode === "sheet") return readSheet(b, media);
 
