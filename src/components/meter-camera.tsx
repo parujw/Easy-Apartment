@@ -75,9 +75,15 @@ export default function MeterCamera({ open, onClose, propertyId, rooms, onApply 
   const [sheetKind, setSheetKind] = useState<Page["kind"]>("elec");
   const [shots, setShots] = useState<Shot[]>([]);
   const seq = useRef(0);
-  const steps = rooms.flatMap((r) => (["elec", "water"] as const).map((kind) => ({ room: r, kind })));
+  // which meters to walk for: both, or only one (e.g. water meters are inside the rooms and done another day)
+  const [only, setOnly] = useState<"both" | MeterKind>("both");
+  const kinds = only === "both" ? (["elec", "water"] as const) : ([only] as const);
+  const stepsFor = (ks: readonly MeterKind[]) => rooms.flatMap((r) => ks.map((kind) => ({ room: r, kind })));
+  const firstOpen = (st: ReturnType<typeof stepsFor>) => Math.max(0, st.findIndex((s) => !(s.kind === "elec" ? s.room.elecDone : s.room.waterDone)));
+  const steps = stepsFor(kinds);
   // mounted fresh each time it opens: start at the first meter that has no number yet
-  const [step, setStep] = useState(() => Math.max(0, steps.findIndex((s) => !(s.kind === "elec" ? s.room.elecDone : s.room.waterDone))));
+  const [step, setStep] = useState(() => firstOpen(steps));
+  const chooseOnly = (o: "both" | MeterKind) => { setOnly(o); setStep(firstOpen(stepsFor(o === "both" ? ["elec", "water"] : [o]))); };
 
   const patch = (key: number, p: Partial<Shot>) => setShots((all) => all.map((s) => (s.key === key ? { ...s, ...p } : s)));
   const roomOf = (id: string) => rooms.find((r) => r.id === id);
@@ -167,6 +173,14 @@ export default function MeterCamera({ open, onClose, propertyId, rooms, onApply 
   return (
     <Sheet open={open} onClose={onClose} title="AI จดมิเตอร์" footer={footer}
       back={mode !== "walk" && !shots.length && !pages.length ? { label: "กลับ", onClick: () => setMode("walk") } : undefined}>
+      {mode === "walk" && (
+        <div className="mb-2 grid grid-cols-3 gap-1 rounded-2xl bg-line/60 p-1" role="radiogroup" aria-label="จดมิเตอร์อะไร">
+          {([["both", "ไฟ + น้ำ"], ["elec", "ไฟอย่างเดียว"], ["water", "น้ำอย่างเดียว"]] as const).map(([k, t]) => (
+            <button key={k} role="radio" aria-checked={only === k} onClick={() => chooseOnly(k)}
+              className={`min-h-11 rounded-xl text-[15px] font-semibold ${only === k ? "bg-surface text-ink shadow-sm" : "text-muted"}`}>{t}</button>
+          ))}
+        </div>
+      )}
       {mode === "walk" && (
         current ? (
           <div className="rounded-[24px] bg-surface p-5 text-center ring-1 ring-line">
