@@ -7,6 +7,7 @@ import { useLive } from "@/lib/hooks";
 import { useProperty } from "@/components/property-provider";
 import { useData } from "@/components/data-provider";
 import { Btn, Card, useAction } from "@/components/ui";
+import MeterCamera, { type CamResult } from "@/components/meter-camera";
 import { shareBill, billLink } from "@/components/bill-row";
 import { hardGo } from "@/lib/nav";
 import { editBill, fixPrevReading, issueBill, saveReadings } from "@/lib/ops";
@@ -33,6 +34,9 @@ export default function MetersPage() {
   const [fixing, setFixing] = useState<string | null>(null);
   const [editPrev, setEditPrev] = useState<Set<string>>(new Set());
   const [extras, setExtras] = useState<Set<string>>(new Set());
+  const [cam, setCam] = useState(false);
+  /** numbers filled in by AI: what to check, and the photo to look at */
+  const [aiNote, setAiNote] = useState<Record<string, { note: string | null; photo: string }>>({});
   const a = useAction();
 
   // Monthly rooms with a tenant, in room order
@@ -87,8 +91,18 @@ export default function MetersPage() {
   });
   const ready = prepared.filter((p) => p.items && !p.done);
   const toSave = prepared.filter((p) => p.unsaved && !p.done);
-  const set = (id: string, k: keyof Row, v: string) =>
+  const set = (id: string, k: keyof Row, v: string) => {
     setRows((s) => ({ ...s, [id]: { ...(s[id] ?? EMPTY), [k]: v } }));
+    if (k === "elecCurr" || k === "waterCurr") setAiNote((n) => { const key = `${id}:${k === "elecCurr" ? "elec" : "water"}`; if (!(key in n)) return n; const c = { ...n }; delete c[key]; return c; });
+  };
+  function applyAi(res: CamResult[]) {
+    setRows((s) => {
+      const n = { ...s };
+      for (const r of res) n[r.roomId] = { ...(n[r.roomId] ?? EMPTY), [r.kind === "elec" ? "elecCurr" : "waterCurr"]: r.value };
+      return n;
+    });
+    setAiNote((n) => ({ ...n, ...Object.fromEntries(res.map((r) => [`${r.roomId}:${r.kind}`, { note: r.note, photo: r.photo }])) }));
+  }
   const next = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key !== "Enter") return;
     const all = [...document.querySelectorAll<HTMLInputElement>("input[data-meter]")];
@@ -154,6 +168,12 @@ export default function MetersPage() {
         <input type="month" aria-label="เปลี่ยนรอบบิล" className="min-h-12 rounded-2xl bg-surface px-3 ring-1 ring-line-2" value={period} onChange={(e) => setPeriod(e.target.value)} />
       </div>
 
+      {list.length > 0 && (
+        <button className="mt-3 flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl bg-ink text-[17px] font-bold text-white active:opacity-90" onClick={() => setCam(true)}>
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></svg>
+          ถ่ายรูปให้ AI จด
+        </button>
+      )}
       {list.length === 0 && <p className="mt-6 text-muted">ยังไม่มีห้องรายเดือนที่มีผู้เช่า</p>}
       {list.length > 0 && <p className="mt-4 mb-2 px-0.5 font-semibold">{todo.length ? `เหลือ ${todo.length} ห้อง` : "ออกบิลครบทุกห้องแล้ว"}</p>}
 
@@ -179,6 +199,11 @@ export default function MetersPage() {
                   )}
                   <input aria-label={`${label} เลขวันนี้ ห้อง ${room.number}`} className={box} inputMode="decimal" enterKeyHint="next" placeholder="เลขวันนี้" data-meter
                     value={k === "elec" ? r.elecCurr : r.waterCurr} onKeyDown={next} onChange={(e) => set(room.id, k === "elec" ? "elecCurr" : "waterCurr", e.target.value)} />
+                  {aiNote[`${room.id}:${k}`] && (
+                    <p className={`mt-1 text-[13px] ${aiNote[`${room.id}:${k}`].note ? "font-semibold text-warn-ink" : "text-brand"}`}>
+                      AI · {aiNote[`${room.id}:${k}`].note ?? "อ่านชัด"} · <a className="underline" href={aiNote[`${room.id}:${k}`].photo} target="_blank" rel="noreferrer">ดูรูป</a>
+                    </p>
+                  )}
                 </div>
               ))}
             </div>
@@ -261,6 +286,9 @@ export default function MetersPage() {
           </Btn>
         </div>
       )}
+      {cam && <MeterCamera open onClose={() => setCam(false)} propertyId={property.id} onApply={applyAi}
+        rooms={todo.filter((p) => !p.done).map((p) => ({ id: p.room.id, number: p.room.number, name: tenants.get(p.lease.tenantId)?.fullName ?? "",
+          elecPrev: p.elecPrev, waterPrev: p.waterPrev, elecDone: p.r.elecCurr !== "", waterDone: p.r.waterCurr !== "" }))} />}
       {a.view}
     </>
   );
