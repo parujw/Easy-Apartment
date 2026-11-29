@@ -141,6 +141,11 @@ export default function MeterCamera({ open, onClose, propertyId, rooms, onApply 
               <input type="file" accept="image/*" capture="environment" className="sr-only"
                 onChange={(e) => { const f = e.target.files?.[0]; if (f) onWalkPhoto(f); e.target.value = ""; }} />
             </label>
+            <label className="mt-2 flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-2xl bg-surface font-semibold text-ink ring-1 ring-line-2">
+              <GalleryIcon /> อัปโหลดรูป{LABEL[current.kind]}ห้องนี้
+              <input type="file" accept="image/*" className="sr-only" aria-label={`อัปโหลดรูปมิเตอร์${LABEL[current.kind]} ห้อง ${current.room.number}`}
+                onChange={(e) => { const f = e.target.files?.[0]; if (f) onWalkPhoto(f); e.target.value = ""; }} />
+            </label>
             <div className="mt-2 grid grid-cols-2 gap-2">
               <Btn kind="ghost" disabled={step === 0} onClick={() => setStep(step - 1)}>‹ ก่อนหน้า</Btn>
               <Btn kind="ghost" onClick={() => setStep(step + 1)}>ข้าม ›</Btn>
