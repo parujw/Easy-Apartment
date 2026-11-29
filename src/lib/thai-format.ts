@@ -54,3 +54,17 @@ export function slipDueDate(cycle: string, day: number): string | null {
   const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
   return `${y}-${String(m).padStart(2, "0")}-${String(Math.min(day, last)).padStart(2, "0")}`;
 }
+
+// ── Which meters a slip asks the tenant to read (V3 lib/meter-slip.ts) ──
+export type SlipMeters = "both" | "elec" | "water";
+export type MeterKind = "elec" | "water";
+export const SLIP_METER_OPTIONS: Array<{ value: SlipMeters; label: string }> = [
+  { value: "both", label: "ไฟฟ้าและน้ำ" },
+  { value: "elec", label: "ไฟฟ้าอย่างเดียว" },
+  { value: "water", label: "น้ำอย่างเดียว" },
+];
+/** Missing or unreadable = both, like slips before this option existed (saved links keep working). */
+export const parseSlipMeters = (param: string | null | undefined): SlipMeters => (param === "elec" || param === "water" ? param : "both");
+export const slipMeterKinds = (meters: SlipMeters): MeterKind[] => (meters === "both" ? ["elec", "water"] : [meters]);
+export const METER_LABEL: Record<MeterKind, string> = { elec: "ไฟฟ้า", water: "น้ำ" };
+export const slipTitle = (meters: SlipMeters) => (meters === "both" ? "ใบจดมิเตอร์น้ำ–ไฟ ด้วยตนเอง" : `ใบจดมิเตอร์${METER_LABEL[meters]} ด้วยตนเอง`);

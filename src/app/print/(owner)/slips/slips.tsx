@@ -8,7 +8,8 @@ import { useData } from "@/components/data-provider";
 import PrintBar from "@/components/print-bar";
 import SendToLine from "@/components/send-to-line";
 import { todayBkk } from "@/lib/dates";
-import { chunk, cycleLabel, localPhone, slipDueDate, thaiDate } from "@/lib/thai-format";
+import { chunk, cycleLabel, localPhone, METER_LABEL, parseSlipMeters, slipDueDate, slipMeterKinds, slipTitle, thaiDate } from "@/lib/thai-format";
+import MeterChoice from "@/components/meter-choice";
 
 const SLIPS_PER_PAGE = 2;
 const DEFAULT_DUE_DAY = 25;
@@ -22,6 +23,7 @@ export default function Slips() {
   const cycle = /^\d{6}$/.test(sp.get("cycle") ?? "") ? sp.get("cycle")! : today.slice(0, 7).replace("-", "");
   const dueDay = /^\d{1,2}$/.test(sp.get("due") ?? "") ? Number(sp.get("due")) : DEFAULT_DUE_DAY;
   const roomParam = sp.get("room");
+  const meters = parseSlipMeters(sp.get("meters"));
   const dueDate = slipDueDate(cycle, dueDay);
 
   const slips = rooms
@@ -36,6 +38,7 @@ export default function Slips() {
   return (
     <main className="slips">
       <PrintBar backHref="/meters" />
+      <MeterChoice current={meters} />
       {slips.length === 0 ? (
         <div className="empty">
           <p className="empty-title">ยังไม่มีใบให้พิมพ์</p>
@@ -49,7 +52,7 @@ export default function Slips() {
               <article className="slip" key={slip.roomNo}>
                 <header className="slip-head">
                   <div>
-                    <p className="title">ใบจดมิเตอร์น้ำ–ไฟ ด้วยตนเอง</p>
+                    <p className="title">{slipTitle(meters)}</p>
                     <p className="org">{property.name}{phone ? ` · โทร ${phone}` : ""}</p>
                   </div>
                   <div className="cycle">
@@ -70,14 +73,12 @@ export default function Slips() {
                     </tr>
                   </thead>
                   <tbody>
-                    <tr>
-                      <td className="what">ไฟฟ้า <span className="unit">(หน่วย)</span></td>
-                      <td className="now"><span className="box" /></td>
-                    </tr>
-                    <tr>
-                      <td className="what">น้ำ <span className="unit">(หน่วย)</span></td>
-                      <td className="now"><span className="box" /></td>
-                    </tr>
+                    {slipMeterKinds(meters).map((kind) => (
+                      <tr key={kind}>
+                        <td className="what">{METER_LABEL[kind]} <span className="unit">(หน่วย)</span></td>
+                        <td className="now"><span className="box" /></td>
+                      </tr>
+                    ))}
                   </tbody>
                 </table>
                 <div className="fill">

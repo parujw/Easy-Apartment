@@ -550,12 +550,54 @@
 @media screen and (max-width: 420px) { .page { zoom: 0.47; } }
 @media screen and (max-width: 360px) { .page { zoom: 0.43; } }
 
+
+/* ------------------------- เลือกมิเตอร์ (บนจอเท่านั้น) ------------------------- */
+
+.meter-choice {
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  width: 210mm;
+  max-width: calc(100vw - 32px);
+  margin: 0 auto 16px;
+  border-radius: 16px;
+  background: #fff;
+  padding: 10px 12px;
+  font-size: 15px;
+  box-shadow: 0 0 0 1px #eaecf0;
+}
+.meter-choice-label { margin-right: 4px; color: #667085; font-weight: 600; }
+.meter-choice button {
+  min-height: 44px;
+  border: 0;
+  border-radius: 999px;
+  background: #f2f4f7;
+  padding: 0 14px;
+  color: #101828;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.meter-choice button.active { background: #0e7c6e; color: #fff; }
+.blank-setup select {
+  box-sizing: border-box;
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 2mm;
+  padding: 8px 10px;
+  font: inherit;
+  background: #fff;
+}
+
 /* --------------------------------- พิมพ์จริง -------------------------------- */
 
 @media print {
   html, body, .print-screen { background: #fff !important; }
   .print-bar,
-  .blank-setup {
+  .blank-setup,
+  .meter-choice {
     display: none;
   }
 
