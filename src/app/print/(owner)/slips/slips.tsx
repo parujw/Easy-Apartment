@@ -8,12 +8,12 @@ import { useData } from "@/components/data-provider";
 import PrintBar from "@/components/print-bar";
 import SendToLine from "@/components/send-to-line";
 import { todayBkk } from "@/lib/dates";
-import { chunk, cycleLabel, localPhone, METER_LABEL, parseSlipMeters, slipDueDate, slipMeterKinds, slipTitle, thaiDate } from "@/lib/thai-format";
+import { chunk, cycleLabel, localPhone, METER_LABEL, parseSlipMeters, slipMeterKinds, slipTitle } from "@/lib/thai-format";
 import MeterChoice from "@/components/meter-choice";
 
 const SLIPS_PER_PAGE = 2;
-const DEFAULT_DUE_DAY = 25;
 // Tenants write only today's number: printing last month's reading next to it confused them.
+// No "return by" date: the owner sometimes hands the slips out late, so a printed date would already be wrong.
 
 export default function Slips() {
   const sp = useSearchParams();
@@ -21,10 +21,8 @@ export default function Slips() {
   const { rooms, activeLease, tenants } = useData();
   const today = todayBkk();
   const cycle = /^\d{6}$/.test(sp.get("cycle") ?? "") ? sp.get("cycle")! : today.slice(0, 7).replace("-", "");
-  const dueDay = /^\d{1,2}$/.test(sp.get("due") ?? "") ? Number(sp.get("due")) : DEFAULT_DUE_DAY;
   const roomParam = sp.get("room");
   const meters = parseSlipMeters(sp.get("meters"));
-  const dueDate = slipDueDate(cycle, dueDay);
 
   const slips = rooms
     .filter((r) => activeLease.has(r.id) && (!roomParam || r.number === roomParam))
@@ -63,7 +61,6 @@ export default function Slips() {
                 <div className="who">
                   <p className="room">ห้อง {slip.roomNo}</p>
                   <p className="tenant">{slip.tenantName}</p>
-                  {dueDate ? <p className="due">ส่งคืนภายใน <strong>{thaiDate(dueDate, "full")}</strong></p> : null}
                 </div>
                 <table className="reads">
                   <thead>

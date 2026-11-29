@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { useProperty } from "@/components/property-provider";
 import PrintBar from "@/components/print-bar";
 import SendToLine from "@/components/send-to-line";
-import { chunk, cycleLabel, localPhone, METER_LABEL, parseSlipMeters, SLIP_METER_OPTIONS, slipDueDate, slipMeterKinds, slipTitle, thaiDate } from "@/lib/thai-format";
+import { chunk, cycleLabel, localPhone, METER_LABEL, parseSlipMeters, SLIP_METER_OPTIONS, slipMeterKinds, slipTitle } from "@/lib/thai-format";
 
 const SLIPS_PER_PAGE = 2;
 const MAX_PAGES = 20;
@@ -17,8 +17,6 @@ export default function BlankSlips() {
   const phone = sp.get("phone") === null ? localPhone(property.phone) : sp.get("phone")!.trim();
   const m = /^(\d{4})-(\d{2})$/.exec(sp.get("month") ?? "");
   const cycle = m && +m[2] >= 1 && +m[2] <= 12 ? `${m[1]}${m[2]}` : null;
-  const dueDay = /^\d{1,2}$/.test(sp.get("due") ?? "") ? Number(sp.get("due")) : null;
-  const dueDate = cycle && dueDay ? slipDueDate(cycle, dueDay) : null;
   const meters = parseSlipMeters(sp.get("meters"));
   const pagesParam = Number(sp.get("pages"));
   const pageCount = Number.isInteger(pagesParam) && pagesParam >= 1 ? Math.min(pagesParam, MAX_PAGES) : 1;
@@ -34,7 +32,6 @@ export default function BlankSlips() {
           <label>ชื่ออาคาร<input name="building" defaultValue={building} placeholder="เว้นว่างให้เขียนเอง" /></label>
           <label>เบอร์โทร<input name="phone" defaultValue={phone} inputMode="tel" placeholder="ไม่ใส่ก็ได้" /></label>
           <label>รอบเดือน<input name="month" type="month" defaultValue={cycle ? `${cycle.slice(0, 4)}-${cycle.slice(4, 6)}` : ""} /></label>
-          <label>ส่งคืนภายในวันที่<input name="due" type="number" min={1} max={31} defaultValue={dueDay ?? ""} placeholder="ต้องเลือกเดือน" /></label>
           <label>มิเตอร์ที่ให้จด
             <select name="meters" defaultValue={meters}>
               {SLIP_METER_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
@@ -66,7 +63,6 @@ export default function BlankSlips() {
               <div className="who blank-who">
                 <span className="field room-field"><span className="room">ห้อง</span> <span className="rule" /></span>
                 <span className="field">ชื่อผู้เช่า <span className="rule" /></span>
-                {dueDate ? <p className="due">ส่งคืนภายใน <strong>{thaiDate(dueDate, "full")}</strong></p> : null}
               </div>
               <table className="reads blank-reads">
                 <thead>
