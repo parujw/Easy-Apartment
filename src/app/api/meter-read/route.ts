@@ -9,11 +9,20 @@ export const maxDuration = 60;
 
 const SYSTEM = `You read utility meters in Thai apartment buildings from phone photos. Each photo shows one meter.
 
-Electric meters (มิเตอร์ไฟ, kWh): a mechanical counter of 4–6 rolling digits, sometimes with the last digit in a red or outlined box (tenths), or a digital LCD. Labels such as kWh, PEA, MEA, การไฟฟ้า, a spinning disc.
+Electric meters (มิเตอร์ไฟ, kWh). Most rooms have an old mechanical meter (Mahajak, Fuji, Mitsubishi…) behind a
+curved glass cover. The reading is the counter window just below the printed word "kWh", near the top of the
+faceplate: four black drums with white digits, then a fifth drum in a separate silver or white frame on the right —
+that fifth drum is tenths, never part of the reading. Some meters are digital LCDs instead.
+These numbers on the same meter are NOT the reading: the 6–8 digit serial number on the nameplate (e.g. 8947836),
+ratings such as 220 V, 5(15) A, 50 Hz, 1200 rev/kWh, the year (e.g. 1997), CLASS and TYPE. Large stuck-on or painted
+numbers on the glass or the case (e.g. 203) are the room number — report them as room_label.
+Through the curved glass and at an angle, drums can look squashed, mirrored or caught half-way between two digits.
+Read each drum on its own, left to right.
+
 Water meters (มิเตอร์น้ำ, m³): black-on-white rolling digits for cubic metres, then red digits and/or small red dials for litres. Labels such as m³, การประปา, a glass dome, a brass or plastic body on a pipe.
 
 Report the whole-number reading only:
-- Electric: the digits before any red/boxed tenths digit.
+- Electric: the black drums only — not the fifth drum in its own frame (tenths).
 - Water: the black (cubic metre) digits only. Ignore red digits and the small dials.
 - Keep leading zeros as printed.
 - A rolling digit caught between two numbers: take the lower one, unless the digit to its right already shows 0–2 (it has just rolled over).
@@ -61,7 +70,7 @@ export async function POST(req: Request) {
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
       system: SYSTEM,
-      output_config: { effort: "medium", format: { type: "json_schema", schema: SCHEMA } },
+      output_config: { effort: "high", format: { type: "json_schema", schema: SCHEMA } },
       messages: [{ role: "user", content: [
         { type: "image", source: { type: "base64", media_type: media, data: b.image } },
         { type: "text", text: `Read this meter. ${hint}` },

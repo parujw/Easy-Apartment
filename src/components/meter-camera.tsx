@@ -149,7 +149,10 @@ export default function MeterCamera({ open, onClose, propertyId, rooms, onApply 
             {Number.isFinite(current.kind === "elec" ? current.room.elecPrev : current.room.waterPrev) && (
               <p className="num text-sm text-muted">ครั้งก่อน {thb(current.kind === "elec" ? current.room.elecPrev : current.room.waterPrev)}</p>
             )}
-            <label className="mt-4 flex min-h-16 cursor-pointer items-center justify-center gap-2 rounded-2xl bg-brand text-lg font-bold text-white active:bg-brand-dark">
+            <p className="mt-2 text-[13px] text-muted">{current.kind === "elec"
+              ? "ถ่ายใกล้ๆ ให้ช่องตัวเลขใต้คำว่า kWh ชัด ถ้ามีเลขห้องติดที่ตัวมิเตอร์ ให้ติดมาในรูปด้วย"
+              : "ถ่ายตรงหน้าปัด ให้เห็นเลขสีดำชัด ไม่มีเงาหรือแสงสะท้อน"} แตะจอให้โฟกัสก่อนกดถ่าย</p>
+            <label className="mt-3 flex min-h-16 cursor-pointer items-center justify-center gap-2 rounded-2xl bg-brand text-lg font-bold text-white active:bg-brand-dark">
               <CamIcon /> ถ่ายรูป{LABEL[current.kind]}
               <input type="file" accept="image/*" capture="environment" className="sr-only"
                 onChange={(e) => { const f = e.target.files?.[0]; if (f) onWalkPhoto(f); e.target.value = ""; }} />
