@@ -10,20 +10,29 @@ const inLine = (ua: string) => /\bLine\//i.test(ua);
 const isIOS = (ua: string) => /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/.test(ua) && typeof document !== "undefined" && "ontouchend" in document);
 const isAndroid = (ua: string) => /Android/i.test(ua);
 const useUA = () => useSyncExternalStore(() => () => {}, () => navigator.userAgent, () => "");
+// This page was handed from LINE to Safari/Chrome for printing. That browser is not signed in to the app,
+// so "back" must not lead into the app (it would ask to log in): the owner goes back to LINE instead.
+const useFromLine = () => useSyncExternalStore(() => () => {}, () => new URLSearchParams(location.search).has("openExternalBrowser"), () => false);
 
 /** Top bar on print pages, styled like the app; hidden when printing (.print-bar is display:none in print CSS). */
 export default function PrintBar({ backHref, pdfHref }: { backHref: string; pdfHref?: string }) {
   const ua = useUA();
+  const fromLine = useFromLine() && !inLine(ua);
+  const [doneMsg, setDoneMsg] = useState(false);
   const [stuck, setStuck] = useState(false);
   const [copied, setCopied] = useState(false);
 
   function back() {
+    if (fromLine) { window.close(); setDoneMsg(true); return; }
     // Return to where the user came from (keeps their place); a shared link opened directly goes to backHref.
     if (document.referrer.startsWith(window.location.origin) && window.history.length > 1) window.history.back();
     else window.location.href = backHref;
   }
 
   function print() {
+    // Inside LINE: printing is not possible, and Safari would ask to log in. The PDF opens right here in LINE,
+    // and its share button prints or saves it; the owner stays signed in.
+    if (inLine(ua) && pdfHref) { window.location.href = pdfHref; return; }
     if (inLine(ua)) {
       const url = new URL(window.location.href);
       url.searchParams.set("openExternalBrowser", "1");
@@ -55,14 +64,20 @@ export default function PrintBar({ backHref, pdfHref }: { backHref: string; pdfH
   return (
     <div className="print-bar fixed inset-x-0 top-0 z-10 border-b border-black/10 bg-background/95 backdrop-blur" style={{ fontFamily: "var(--app-font)" }}>
       <div className="mx-auto flex max-w-3xl items-center justify-between gap-2 px-4 py-2">
-        <button type="button" onClick={back} className="min-h-12 rounded-xl bg-surface px-4 font-semibold text-foreground ring-1 ring-black/15">‹ กลับ</button>
+        <button type="button" onClick={back} className="min-h-12 rounded-xl bg-surface px-4 font-semibold text-foreground ring-1 ring-black/15">{fromLine ? "เสร็จแล้ว" : "‹ กลับ"}</button>
         <div className="flex gap-2">
-          {pdfHref && <a href={pdfHref} className="flex min-h-12 items-center rounded-xl bg-surface px-4 font-semibold text-foreground ring-1 ring-black/15">PDF</a>}
+          {pdfHref && !inLine(ua) && <a href={pdfHref} className="flex min-h-12 items-center rounded-xl bg-surface px-4 font-semibold text-foreground ring-1 ring-black/15">PDF</a>}
           <button type="button" onClick={print} className="min-h-12 rounded-xl bg-[var(--app-brand)] px-5 font-semibold text-white">
-            {inLine(ua) ? "เปิดในเบราว์เซอร์เพื่อพิมพ์" : "พิมพ์"}
+            {inLine(ua) ? (pdfHref ? "PDF สำหรับพิมพ์" : "เปิดในเบราว์เซอร์เพื่อพิมพ์") : "พิมพ์"}
           </button>
         </div>
       </div>
+      {inLine(ua) && !pdfHref && (
+        <p className="mx-auto max-w-3xl px-4 pb-2 text-[13px] text-muted">LINE สั่งพิมพ์ไม่ได้ ปุ่มนี้จะเปิดหน้านี้ใน Safari/Chrome ซึ่งอาจให้เข้าสู่ระบบครั้งแรก พิมพ์เสร็จแล้วกลับมาที่ LINE ได้เลย</p>
+      )}
+      {doneMsg && (
+        <p role="status" className="mx-auto max-w-3xl px-4 pb-3 text-sm font-semibold text-foreground">พิมพ์เสร็จแล้ว ปิดแท็บนี้ แล้วกลับไปที่แอป LINE ได้เลย (แอปใน LINE ยังเข้าสู่ระบบอยู่)</p>
+      )}
       {stuck && (
         <div role="alert" className="mx-auto max-w-3xl space-y-2 px-4 pb-3 text-sm text-foreground">
           <p className="font-semibold">หน้านี้เปิดอยู่ในแอป ซึ่งสั่งพิมพ์ไม่ได้</p>

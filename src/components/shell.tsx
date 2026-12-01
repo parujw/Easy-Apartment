@@ -10,6 +10,7 @@ import { ExpenseForm, MaintenanceForm } from "@/components/quick-add";
 import { roomState } from "@/lib/room-state";
 import { periodOf, todayBkk } from "@/lib/dates";
 import { thb } from "@/lib/model";
+import LineTip from "@/components/line-tip";
 
 // The app frame: floating dock (มิเตอร์ · หน้าแรก · การเงิน), the round หน้าแรก button with its shortcuts,
 // the "which room?" picker, and the one room sheet every screen opens. Shortcuts never guess a room.
@@ -51,7 +52,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
 
   return (
     <ShellCtx.Provider value={{ openRoom, pick }}>
-      <div className="pb-32">{children}</div>
+      <div className="pb-32"><LineTip />{children}</div>
 
       {ring && (
         <div className="fixed inset-0 z-40 bg-[rgba(10,12,16,.78)] backdrop-blur-sm" onClick={() => setRing(false)}>
