@@ -12,7 +12,7 @@ const isAndroid = (ua: string) => /Android/i.test(ua);
 const useUA = () => useSyncExternalStore(() => () => {}, () => navigator.userAgent, () => "");
 // This page was handed from LINE to Safari/Chrome for printing. That browser is not signed in to the app,
 // so "back" must not lead into the app (it would ask to log in): the owner goes back to LINE instead.
-const useFromLine = () => useSyncExternalStore(() => () => {}, () => new URLSearchParams(location.search).has("openExternalBrowser"), () => false);
+const useFromLine = () => useSyncExternalStore(() => () => {}, () => { const q = new URLSearchParams(location.search); return q.has("openExternalBrowser") || q.has("handoff"); }, () => false);
 
 /** Top bar on print pages, styled like the app; hidden when printing (.print-bar is display:none in print CSS). */
 export default function PrintBar({ backHref, pdfHref }: { backHref: string; pdfHref?: string }) {
@@ -50,7 +50,9 @@ export default function PrintBar({ backHref, pdfHref }: { backHref: string; pdfH
   }
 
   function openInBrowser() {
-    const { host, pathname, search } = window.location;
+    const u = new URL(window.location.href);
+    u.searchParams.set("handoff", "1"); // the browser it lands in is not signed in: its "back" must not go into the app
+    const { host, pathname, search } = u;
     window.location.href = isAndroid(ua)
       ? `intent://${host}${pathname}${search}#Intent;scheme=https;end`
       : `x-safari-https://${host}${pathname}${search}`; // iOS 17+: opens the page in Safari
@@ -76,7 +78,7 @@ export default function PrintBar({ backHref, pdfHref }: { backHref: string; pdfH
         <p className="mx-auto max-w-3xl px-4 pb-2 text-[13px] text-muted">LINE สั่งพิมพ์ไม่ได้ ปุ่มนี้จะเปิดหน้านี้ใน Safari/Chrome ซึ่งอาจให้เข้าสู่ระบบครั้งแรก พิมพ์เสร็จแล้วกลับมาที่ LINE ได้เลย</p>
       )}
       {doneMsg && (
-        <p role="status" className="mx-auto max-w-3xl px-4 pb-3 text-sm font-semibold text-foreground">พิมพ์เสร็จแล้ว ปิดแท็บนี้ แล้วกลับไปที่แอป LINE ได้เลย (แอปใน LINE ยังเข้าสู่ระบบอยู่)</p>
+        <p role="status" className="mx-auto max-w-3xl px-4 pb-3 text-sm font-semibold text-foreground">พิมพ์เสร็จแล้ว ปิดแท็บนี้ แล้วกลับไปที่แอปเดิมได้เลย (แอปเดิมยังเข้าสู่ระบบอยู่)</p>
       )}
       {stuck && (
         <div role="alert" className="mx-auto max-w-3xl space-y-2 px-4 pb-3 text-sm text-foreground">
