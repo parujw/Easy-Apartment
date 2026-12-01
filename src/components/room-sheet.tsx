@@ -1,5 +1,7 @@
 "use client";
 
+import { hardGo } from "@/lib/nav";
+
 import { useState } from "react";
 import { collection, query, where } from "firebase/firestore";
 import { db } from "@/lib/firebase";
@@ -30,7 +32,7 @@ const monthShort = (period: string) => MONTH[Number(period.slice(5, 7)) - 1];
 const toneOf = (k: RoomState["key"]) => (k === "late" ? "bad" : k === "due" || k === "todo" ? "warn" : k === "paid" || k === "staying" ? "ok" : "muted") as "bad" | "warn" | "ok" | "muted";
 const billTone = (b: Bill, today: string) => (b.status === "paid" ? "ok" : (b.status === "unpaid" || b.status === "partial") && b.dueDate < today ? "bad" : b.status === "carried" ? "muted" : "warn");
 const billLabel = (b: Bill, today: string) => b.status === "paid" ? "จ่ายแล้ว" : b.status === "carried" ? "ยกไปบิลถัดไป" : b.dueDate < today ? "เลยกำหนด" : b.status === "partial" ? "จ่ายบางส่วน" : "รอจ่าย";
-const go = (url: string) => { window.location.href = url; }; // same tab: pop-ups are blocked inside LINE / home-screen apps
+const go = (url: string) => hardGo(url); // same tab: pop-ups are blocked inside LINE / home-screen apps
 
 /** Everything about one room. The host (shell) keeps which room and which panel is open. */
 export default function RoomSheet({ room, panel, setPanel, onClose }: { room: Room; panel: Panel; setPanel: (p: Panel) => void; onClose: () => void }) {

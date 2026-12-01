@@ -1,5 +1,7 @@
 "use client";
 
+import { hardGo } from "@/lib/nav";
+
 import { useState } from "react";
 import { collection, query, where } from "firebase/firestore";
 import { db } from "@/lib/firebase";
@@ -206,13 +208,13 @@ export default function BillRow({ bill }: { bill: Bill }) {
         <div className="mt-3 grid grid-cols-3 gap-2">
           <Btn onClick={() => setMode("pay")}>รับชำระ</Btn>
           <Btn kind="ghost" onClick={() => a.run(() => shareBill(bill))}>ส่งบิล</Btn>
-          <Btn kind="ghost" onClick={() => window.open(`/print/invoice/${bill.publicToken}`, "_blank")}>พิมพ์</Btn>
+          <Btn kind="ghost" onClick={() => hardGo(`/print/invoice/${bill.publicToken}`)}>พิมพ์</Btn>
         </div>
       )}
       {mode === "view" && !open && bill.status !== "void" && (
         <div className="mt-3 grid grid-cols-2 gap-2">
           <Btn kind="ghost" onClick={() => a.run(() => shareBill(bill))}>ส่งลิงก์บิล</Btn>
-          <Btn kind="ghost" onClick={() => window.open(`/print/invoice/${bill.publicToken}`, "_blank")}>พิมพ์</Btn>
+          <Btn kind="ghost" onClick={() => hardGo(`/print/invoice/${bill.publicToken}`)}>พิมพ์</Btn>
         </div>
       )}
 

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { signIn, signUp, authError } from "@/lib/account";
+import SignedInRedirect from "@/components/signed-in-redirect";
 
 const input = "mt-1 block w-full min-h-12 rounded-xl border border-black/15 bg-surface px-3 text-base";
 const button = "mt-6 w-full min-h-12 rounded-xl bg-brand font-semibold text-white disabled:opacity-50";
@@ -38,6 +39,7 @@ export default function AuthForm({ initialMode }: { initialMode: "login" | "sign
 
   return (
     <form onSubmit={submit} className="mt-6">
+      {mode === "login" && <SignedInRedirect />}
       <>
           {mode === "signup" && (
             <div className="grid grid-cols-2 gap-3">

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import SignedInRedirect from "@/components/signed-in-redirect";
 import { PLANS, INTRO_PRICE, type PlanId } from "@/lib/plans";
 
 const order: PlanId[] = ["starter", "pro", "business"];
@@ -7,6 +8,7 @@ const thb = (n: number) => n.toLocaleString("th-TH");
 export default function Home() {
   return (
     <main className="mx-auto w-full max-w-3xl px-4 py-10">
+      <SignedInRedirect />
       <h1 className="text-3xl font-bold">Easy Apartment</h1>
       <p className="mt-2 text-muted">จัดการห้องเช่ารายเดือน ห้องรายวัน และ Airbnb จบในหน้าเดียว ส่งบิลทาง LINE ได้ทันที</p>
 

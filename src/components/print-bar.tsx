@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useSyncExternalStore } from "react";
+import { RETURN_KEY } from "@/lib/nav";
 
 // Browsers inside apps (LINE, Facebook, Messenger, Instagram, …) silently ignore window.print().
 // LINE can hand the page to the phone's real browser with ?openExternalBrowser=1. For any other
@@ -24,6 +25,10 @@ export default function PrintBar({ backHref, pdfHref }: { backHref: string; pdfH
 
   function back() {
     if (fromLine) { window.close(); setDoneMsg(true); return; }
+    // Opened from an app screen: go straight back to it (works in home-screen apps, which have no back button).
+    let ret: string | null = null;
+    try { ret = sessionStorage.getItem(RETURN_KEY); sessionStorage.removeItem(RETURN_KEY); } catch { /* storage blocked */ }
+    if (ret?.startsWith("/")) { window.location.href = ret; return; }
     // Return to where the user came from (keeps their place); a shared link opened directly goes to backHref.
     if (document.referrer.startsWith(window.location.origin) && window.history.length > 1) window.history.back();
     else window.location.href = backHref;

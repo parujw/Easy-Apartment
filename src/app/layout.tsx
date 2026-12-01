@@ -10,6 +10,7 @@ import StayFresh from "@/components/stay-fresh";
 export const metadata: Metadata = {
   title: "Easy Apartment",
   description: "แอปบริหารห้องเช่า โรงแรม และ Airbnb",
+  appleWebApp: { capable: true, title: "Easy Apt", statusBarStyle: "default" },
 };
 
 export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#f2f4f7" };
