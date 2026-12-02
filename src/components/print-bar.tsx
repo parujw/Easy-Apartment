@@ -22,6 +22,32 @@ export default function PrintBar({ backHref, pdfHref }: { backHref: string; pdfH
   const [doneMsg, setDoneMsg] = useState(false);
   const [stuck, setStuck] = useState(false);
   const [copied, setCopied] = useState(false);
+  // PDF: made on the server, then handed to the phone's share sheet (Print · Save to Files · LINE).
+  // Opening the PDF itself inside a home-screen app leaves the owner on a page with no buttons at all.
+  // Two taps on purpose: iOS only opens the share sheet straight from a tap, and making the PDF takes seconds.
+  const [pdf, setPdf] = useState<"idle" | "making" | "error" | File>("idle");
+
+  async function makePdf() {
+    if (!pdfHref) return;
+    setPdf("making");
+    try {
+      const res = await fetch(pdfHref);
+      if (!res.ok || !res.headers.get("content-type")?.includes("pdf")) throw new Error(String(res.status));
+      const name = decodeURIComponent(res.headers.get("content-disposition")?.match(/filename\*?=(?:UTF-8'')?"?([^";]+)/i)?.[1] ?? "invoice.pdf");
+      const file = new File([await res.blob()], name.endsWith(".pdf") ? name : `${name}.pdf`, { type: "application/pdf" });
+      if (navigator.canShare?.({ files: [file] })) { setPdf(file); return; }
+      // computers: just download it
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(file); a.download = file.name; a.click();
+      setPdf("idle");
+    } catch {
+      setPdf("error");
+    }
+  }
+  async function sharePdf(file: File) {
+    try { await navigator.share({ files: [file], title: file.name }); } catch { /* closed the share sheet */ }
+    setPdf("idle");
+  }
 
   function back() {
     if (fromLine) { window.close(); setDoneMsg(true); return; }
@@ -50,7 +76,7 @@ export default function PrintBar({ backHref, pdfHref }: { backHref: string; pdfH
     window.print();
     setTimeout(() => {
       window.removeEventListener("beforeprint", mark);
-      if (!started) setStuck(true);
+      if (!started) { setStuck(true); if (pdfHref && pdf === "idle") makePdf(); } // get the PDF ready for the share sheet
     }, 1200);
   }
 
@@ -73,7 +99,13 @@ export default function PrintBar({ backHref, pdfHref }: { backHref: string; pdfH
       <div className="mx-auto flex max-w-3xl items-center justify-between gap-2 px-4 py-2">
         <button type="button" onClick={back} className="min-h-12 rounded-xl bg-surface px-4 font-semibold text-foreground ring-1 ring-black/15">{fromLine ? "เสร็จแล้ว" : "‹ กลับ"}</button>
         <div className="flex gap-2">
-          {pdfHref && !inLine(ua) && <a href={pdfHref} className="flex min-h-12 items-center rounded-xl bg-surface px-4 font-semibold text-foreground ring-1 ring-black/15">PDF</a>}
+          {pdfHref && !inLine(ua) && (
+            pdf instanceof File
+              ? <button type="button" onClick={() => sharePdf(pdf)} className="min-h-12 rounded-xl bg-ink px-4 font-semibold text-white">แชร์ / บันทึก PDF</button>
+              : <button type="button" onClick={makePdf} disabled={pdf === "making"} className="min-h-12 rounded-xl bg-surface px-4 font-semibold text-foreground ring-1 ring-black/15 disabled:opacity-60">
+                  {pdf === "making" ? "กำลังทำ PDF…" : "PDF"}
+                </button>
+          )}
           <button type="button" onClick={print} className="min-h-12 rounded-xl bg-[var(--app-brand)] px-5 font-semibold text-white">
             {inLine(ua) ? (pdfHref ? "PDF สำหรับพิมพ์" : "เปิดในเบราว์เซอร์เพื่อพิมพ์") : "พิมพ์"}
           </button>
@@ -82,13 +114,19 @@ export default function PrintBar({ backHref, pdfHref }: { backHref: string; pdfH
       {inLine(ua) && !pdfHref && (
         <p className="mx-auto max-w-3xl px-4 pb-2 text-[13px] text-muted">LINE สั่งพิมพ์ไม่ได้ ปุ่มนี้จะเปิดหน้านี้ใน Safari/Chrome ซึ่งอาจให้เข้าสู่ระบบครั้งแรก พิมพ์เสร็จแล้วกลับมาที่ LINE ได้เลย</p>
       )}
+      {pdf instanceof File && (
+        <p role="status" className="mx-auto max-w-3xl px-4 pb-2 text-sm text-foreground">PDF พร้อมแล้ว แตะ <b>แชร์ / บันทึก PDF</b> แล้วเลือก “พิมพ์”, “บันทึกลงไฟล์” หรือส่งทาง LINE</p>
+      )}
+      {pdf === "error" && (
+        <p role="alert" className="mx-auto max-w-3xl px-4 pb-2 text-sm text-foreground">ทำ PDF ไม่สำเร็จ ลองอีกครั้ง หรือกด <b>พิมพ์</b></p>
+      )}
       {doneMsg && (
         <p role="status" className="mx-auto max-w-3xl px-4 pb-3 text-sm font-semibold text-foreground">พิมพ์เสร็จแล้ว ปิดแท็บนี้ แล้วกลับไปที่แอปเดิมได้เลย (แอปเดิมยังเข้าสู่ระบบอยู่)</p>
       )}
       {stuck && (
         <div role="alert" className="mx-auto max-w-3xl space-y-2 px-4 pb-3 text-sm text-foreground">
           <p className="font-semibold">หน้านี้เปิดอยู่ในแอป ซึ่งสั่งพิมพ์ไม่ได้</p>
-          {pdfHref && <p>ทางที่ง่ายที่สุด: แตะ <b>PDF</b> ด้านบน แล้วกดปุ่มแชร์ (สี่เหลี่ยมลูกศรขึ้น) เลือก “พิมพ์” หรือ “บันทึกลงไฟล์”</p>}
+          {pdfHref && <p>ทางที่ง่ายที่สุด: แตะ <b>PDF</b> ด้านบน รอสักครู่ แล้วแตะ <b>แชร์ / บันทึก PDF</b> เลือก “พิมพ์” หรือ “บันทึกลงไฟล์”</p>}
           <p>หรือเปิดใน{isAndroid(ua) ? " Chrome" : " Safari"} แล้วกดพิมพ์อีกครั้ง{isIOS(ua) ? " (หรือกดปุ่มเข็มทิศ 🧭 / เมนู ⋯ → “เปิดใน Safari”)" : " (หรือกดเมนู ⋮ → “เปิดในเบราว์เซอร์”)"}</p>
           <div className="grid grid-cols-2 gap-2">
             <button type="button" onClick={openInBrowser} className="min-h-12 rounded-xl bg-[var(--app-brand)] px-3 font-semibold text-white">

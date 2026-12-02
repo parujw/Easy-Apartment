@@ -13,7 +13,7 @@ import PrintBar from "@/components/print-bar";
 /** "ค่าไฟ (8862 → 8937)": the arrow is drawn, not typed — server PDFs have no font with "→" and showed a box. */
 function Arrowed({ text }: { text: string }) {
   const parts = text.split("→");
-  return <span style={parts.length > 1 ? { whiteSpace: "nowrap" } : undefined}>{parts.map((p, i) => <span key={i}>{i > 0 && <svg width="0.85em" height="0.6em" viewBox="0 0 14 10" style={{ margin: "0 .25em", verticalAlign: "0.05em" }} aria-label="ถึง"><path d="M1 5h11M8 1l4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" /></svg>}{p}</span>)}</span>;
+  return <span style={parts.length > 1 ? { whiteSpace: "nowrap" } : undefined}>{parts.map((p, i) => <span key={i}>{i > 0 && <svg width="0.85em" height="0.6em" viewBox="0 0 14 10" style={{ display: "inline-block", margin: "0 .25em", verticalAlign: "0.05em" }} aria-label="ถึง"><path d="M1 5h11M8 1l4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" /></svg>}{p}</span>)}</span>;
 }
 import type { BillItem } from "@/lib/billing";
 
