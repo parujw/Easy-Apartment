@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { RETURN_KEY } from "@/lib/nav";
 
 // Browsers inside apps (LINE, Facebook, Messenger, Instagram, …) silently ignore window.print().
@@ -27,7 +27,18 @@ export default function PrintBar({ backHref, pdfHref }: { backHref: string; pdfH
   // Two taps on purpose: iOS only opens the share sheet straight from a tap, and making the PDF takes seconds.
   const [pdf, setPdf] = useState<"idle" | "making" | "error" | File>("idle");
 
-  async function makePdf() {
+  // iPhone/iPad: Safari's print does not report back, and home-screen apps cannot print at all. So the main
+  // button hands a ready PDF to the share sheet (Print is in it). The PDF is made as the page opens, so one tap
+  // opens the share sheet straight away.
+  const iosShare = isIOS(ua) && !!pdfHref && !inLine(ua);
+  const prepared = useRef(false);
+  useEffect(() => {
+    if (!iosShare || prepared.current) return;
+    prepared.current = true;
+    void makePdf(true);
+  });
+
+  async function makePdf(quiet = false) {
     if (!pdfHref) return;
     setPdf("making");
     try {
@@ -36,6 +47,7 @@ export default function PrintBar({ backHref, pdfHref }: { backHref: string; pdfH
       const name = decodeURIComponent(res.headers.get("content-disposition")?.match(/filename\*?=(?:UTF-8'')?"?([^";]+)/i)?.[1] ?? "invoice.pdf");
       const file = new File([await res.blob()], name.endsWith(".pdf") ? name : `${name}.pdf`, { type: "application/pdf" });
       if (navigator.canShare?.({ files: [file] })) { setPdf(file); return; }
+      if (quiet) { setPdf("idle"); return; } // no share sheet here: keep the normal buttons
       // computers: just download it
       const a = document.createElement("a");
       a.href = URL.createObjectURL(file); a.download = file.name; a.click();
@@ -46,7 +58,7 @@ export default function PrintBar({ backHref, pdfHref }: { backHref: string; pdfH
   }
   async function sharePdf(file: File) {
     try { await navigator.share({ files: [file], title: file.name }); } catch { /* closed the share sheet */ }
-    setPdf("idle");
+    if (!iosShare) setPdf("idle"); // on iPhone keep it ready: the next tap opens the share sheet again
   }
 
   function back() {
@@ -61,6 +73,7 @@ export default function PrintBar({ backHref, pdfHref }: { backHref: string; pdfH
   }
 
   function print() {
+    if (iosShare && pdf instanceof File) { void sharePdf(pdf); return; }
     // Inside LINE: printing is not possible, and Safari would ask to log in. The PDF opens right here in LINE,
     // and its share button prints or saves it; the owner stays signed in.
     if (inLine(ua) && pdfHref) { window.location.href = pdfHref; return; }
@@ -76,7 +89,7 @@ export default function PrintBar({ backHref, pdfHref }: { backHref: string; pdfH
     window.print();
     setTimeout(() => {
       window.removeEventListener("beforeprint", mark);
-      if (!started) { setStuck(true); if (pdfHref && pdf === "idle") makePdf(); } // get the PDF ready for the share sheet
+      if (!started && !isIOS(ua)) { setStuck(true); if (pdfHref && pdf === "idle") makePdf(); } // get the PDF ready for the share sheet
     }, 1200);
   }
 
@@ -99,22 +112,22 @@ export default function PrintBar({ backHref, pdfHref }: { backHref: string; pdfH
       <div className="mx-auto flex max-w-3xl items-center justify-between gap-2 px-4 py-2">
         <button type="button" onClick={back} className="min-h-12 rounded-xl bg-surface px-4 font-semibold text-foreground ring-1 ring-black/15">{fromLine ? "เสร็จแล้ว" : "‹ กลับ"}</button>
         <div className="flex gap-2">
-          {pdfHref && !inLine(ua) && (
+          {pdfHref && !inLine(ua) && !iosShare && (
             pdf instanceof File
               ? <button type="button" onClick={() => sharePdf(pdf)} className="min-h-12 rounded-xl bg-ink px-4 font-semibold text-white">แชร์ / บันทึก PDF</button>
-              : <button type="button" onClick={makePdf} disabled={pdf === "making"} className="min-h-12 rounded-xl bg-surface px-4 font-semibold text-foreground ring-1 ring-black/15 disabled:opacity-60">
+              : <button type="button" onClick={() => makePdf()} disabled={pdf === "making"} className="min-h-12 rounded-xl bg-surface px-4 font-semibold text-foreground ring-1 ring-black/15 disabled:opacity-60">
                   {pdf === "making" ? "กำลังทำ PDF…" : "PDF"}
                 </button>
           )}
           <button type="button" onClick={print} className="min-h-12 rounded-xl bg-[var(--app-brand)] px-5 font-semibold text-white">
-            {inLine(ua) ? (pdfHref ? "PDF สำหรับพิมพ์" : "เปิดในเบราว์เซอร์เพื่อพิมพ์") : "พิมพ์"}
+            {iosShare ? (pdf === "making" ? "กำลังเตรียม…" : pdf instanceof File ? "พิมพ์ / บันทึก PDF" : "พิมพ์") : inLine(ua) ? (pdfHref ? "PDF สำหรับพิมพ์" : "เปิดในเบราว์เซอร์เพื่อพิมพ์") : "พิมพ์"}
           </button>
         </div>
       </div>
       {inLine(ua) && !pdfHref && (
         <p className="mx-auto max-w-3xl px-4 pb-2 text-[13px] text-muted">LINE สั่งพิมพ์ไม่ได้ ปุ่มนี้จะเปิดหน้านี้ใน Safari/Chrome ซึ่งอาจให้เข้าสู่ระบบครั้งแรก พิมพ์เสร็จแล้วกลับมาที่ LINE ได้เลย</p>
       )}
-      {pdf instanceof File && (
+      {pdf instanceof File && !iosShare && (
         <p role="status" className="mx-auto max-w-3xl px-4 pb-2 text-sm text-foreground">PDF พร้อมแล้ว แตะ <b>แชร์ / บันทึก PDF</b> แล้วเลือก “พิมพ์”, “บันทึกลงไฟล์” หรือส่งทาง LINE</p>
       )}
       {pdf === "error" && (
