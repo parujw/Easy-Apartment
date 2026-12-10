@@ -40,7 +40,7 @@ export const NOTICE_TITLE: Record<NoticeTone, string> = {
 
 /** Paragraphs. The formal one is the owner's own wording. */
 export const NOTICE_BODY: Record<NoticeTone, string[]> = {
-  upcoming: ["ทางอาคารขอแจ้งยอดค่าเช่าตามรายละเอียดด้านล่าง กรุณาชำระภายในวันครบกำหนด"],
+  upcoming: ["ทางอาคารขอแจ้งยอดค่าเช่าตามรายละเอียดด้านล่าง กรุณาชำระโดยเร็ว"],
   gentle: ["ทางอาคารขอแจ้งยอดค่าเช่าที่ครบกำหนดชำระแล้วตามรายละเอียดด้านล่าง เผื่อท่านอาจหลงลืม กรุณาชำระเมื่อสะดวก"],
   firm: [
     "ยอดค่าเช่าตามรายละเอียดด้านล่างเกินกำหนดชำระแล้ว ทางอาคารขอความร่วมมือให้ท่านชำระโดยเร็ว " +
@@ -75,10 +75,13 @@ export function buildNotices(bills: NoticeBill[], today = new Date(), minDays = 
     .sort((a, b) => a.roomNo.localeCompare(b.roomNo, "th", { numeric: true }));
 }
 
-/** Past-due part and not-yet-due part, so the tenant sees which part is actually late. */
-export function noticeTotals(n: Notice): { overdue: number; notYetDue: number; total: number } {
-  const overdue = round2(n.bills.filter((b) => b.days > 0).reduce((s, b) => s + b.balance, 0));
-  return { overdue, notYetDue: round2(n.total - overdue), total: n.total };
+/**
+ * Due date printed on the notice — only one already past. Tenants pay as soon as the bill is issued,
+ * but dueDate is a day of the next month (a December bill is due 5 January); printing that tells the
+ * tenant there is no hurry. So a future due date is left blank and the total is not split.
+ */
+export function printedDueDate(bill: { dueDate: string; days: number }): string | null {
+  return bill.days > 0 ? bill.dueDate : null;
 }
 
 /**

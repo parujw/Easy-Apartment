@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildNotices, noticeTotals, paginateNotices, type Notice } from "./notices.ts";
+import { buildNotices, paginateNotices, printedDueDate, type Notice } from "./notices.ts";
 
 const bill = (over: Partial<{ id: string; roomId: string; roomNumber: string; dueDate: string; period: string; periodStart: string; total: number; paid: number }>) => ({
   id: "b", roomId: "r1", roomNumber: "101", dueDate: "2026-10-05", period: "2026-09", periodStart: "2026-09-01", total: 5000, paid: 0, ...over,
@@ -24,9 +24,9 @@ test("default includes bills not yet due; such a notice only states the amount",
   assert.equal(buildNotices([bill({ dueDate: "2026-10-30" })], today, 1).length, 0);
 });
 
-test("totals split past-due from not-yet-due", () => {
-  const [n] = buildNotices([bill({ id: "a", dueDate: "2026-10-05" }), bill({ id: "b", period: "2026-10", dueDate: "2026-11-05" })], today);
-  assert.deepEqual(noticeTotals(n), { overdue: 5000, notYetDue: 5000, total: 10000 });
+test("a future due date is not printed: tenants pay as soon as the bill is issued", () => {
+  assert.equal(printedDueDate({ dueDate: "2027-01-05", days: 0 }), null);
+  assert.equal(printedDueDate({ dueDate: "2026-11-05", days: 35 }), "2026-11-05");
 });
 
 test("formal letters get a whole page, the rest pair up two per sheet", () => {
