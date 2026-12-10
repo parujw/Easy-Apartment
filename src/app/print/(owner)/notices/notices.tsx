@@ -12,7 +12,7 @@ import { useProperty } from "@/components/property-provider";
 import { useData } from "@/components/data-provider";
 import PrintBar from "@/components/print-bar";
 import { todayBkk } from "@/lib/dates";
-import { NOTICE_BODY, NOTICE_FILTERS, NOTICE_TITLE, buildNotices, noticeTotals, paginateNotices } from "@/lib/notices";
+import { NOTICE_BODY, NOTICE_FILTERS, NOTICE_TITLE, buildNotices, paginateNotices, printedDueDate } from "@/lib/notices";
 import { promptPayPayload } from "@/lib/promptpay";
 import { cycleLabel, cycleOf, localPhone, thaiDate } from "@/lib/thai-format";
 
@@ -82,7 +82,6 @@ export default function Notices() {
         pages.map((page, i) => (
           <section className="page" key={i}>
             {page.map((n) => {
-              const totals = noticeTotals(n);
               return (
                 <article className={`slip notice ${n.tone === "formal" ? "full" : ""}`} key={n.roomId}>
                   <p className="title">{NOTICE_TITLE[n.tone]}</p>
@@ -105,23 +104,15 @@ export default function Notices() {
                       {n.bills.map((b) => (
                         <tr key={b.id}>
                           <td>{cycleLabel(cycleOf(b.periodStart), "full")}</td>
-                          <td>{thaiDate(b.dueDate)}</td>
-                          <td className="num">{b.days > 0 ? `${b.days} วัน` : "ยังไม่เลย"}</td>
+                          {/* due as soon as issued — a future due date would read as "no hurry yet" */}
+                          <td>{printedDueDate(b) ? thaiDate(printedDueDate(b)!) : "—"}</td>
+                          <td className="num">{b.days > 0 ? `${b.days} วัน` : "—"}</td>
                           <td className="num">{b.balance.toLocaleString("th-TH")}</td>
                         </tr>
                       ))}
                     </tbody>
                     <tfoot>
-                      {totals.overdue > 0 && totals.notYetDue > 0 ? (
-                        <>
-                          <tr className="sub"><td colSpan={3}>ยอดค้างชำระที่เกินกำหนด</td><td className="num">{totals.overdue.toLocaleString("th-TH")}</td></tr>
-                          <tr className="sub"><td colSpan={3}>ยอดที่ยังไม่ถึงกำหนดชำระ</td><td className="num">{totals.notYetDue.toLocaleString("th-TH")}</td></tr>
-                        </>
-                      ) : null}
-                      <tr>
-                        <td colSpan={3}>{totals.overdue === 0 ? "ยอดที่ต้องชำระ" : totals.notYetDue === 0 ? "ยอดค้างชำระที่เกินกำหนด" : "ยอดเรียกเก็บรวม"}</td>
-                        <td className="num">{totals.total.toLocaleString("th-TH")}</td>
-                      </tr>
+                      <tr><td colSpan={3}>ยอดค้างชำระรวม</td><td className="num">{n.total.toLocaleString("th-TH")}</td></tr>
                     </tfoot>
                   </table>
 
@@ -131,7 +122,7 @@ export default function Notices() {
                       {qr[n.roomId] ? <img src={qr[n.roomId]} alt="QR พร้อมเพย์" className="qr" /> : null}
                       <div>
                         <p className="notice-pay-title">
-                          {property.promptpayId ? `สแกนจ่ายพร้อมเพย์ ${totals.total.toLocaleString("th-TH")} บาท` : `ชำระได้ที่ ${property.payMethod ?? ""}`}
+                          {property.promptpayId ? `สแกนจ่ายพร้อมเพย์ ${n.total.toLocaleString("th-TH")} บาท` : `ชำระได้ที่ ${property.payMethod ?? ""}`}
                         </p>
                         {property.accountNo ? <p>{property.payMethod ? `${property.payMethod} ` : ""}{property.accountNo}{property.accountName ? ` · ${property.accountName}` : ""}</p>
                           : property.accountName ? <p>{property.accountName}</p> : null}
