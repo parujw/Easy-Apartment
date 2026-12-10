@@ -12,9 +12,10 @@ import { useProperty } from "@/components/property-provider";
 import { useData } from "@/components/data-provider";
 import PrintBar from "@/components/print-bar";
 import { todayBkk } from "@/lib/dates";
-import { NOTICE_BODY, NOTICE_FILTERS, NOTICE_TITLE, buildNotices, paginateNotices, printedDueDate } from "@/lib/notices";
+import { NOTICE_FILTERS, buildNotices, paginateNotices } from "@/lib/notices";
 import { promptPayPayload } from "@/lib/promptpay";
-import { cycleLabel, cycleOf, localPhone, thaiDate } from "@/lib/thai-format";
+import { auth } from "@/lib/firebase";
+import NoticeSheets from "../../notice-sheets";
 
 export default function Notices() {
   const sp = useSearchParams();
@@ -29,7 +30,27 @@ export default function Notices() {
   const pages = paginateNotices(notices);
   const sum = notices.reduce((s, n) => s + n.total, 0);
   const overdueRooms = notices.filter((n) => n.maxDays > 0).length;
-  const phone = localPhone(property.phone);
+
+  // Like the invoice: the PDF is made on the server, so "พิมพ์" works in home-screen apps and LINE too
+  // (window.print does not). The server page is not signed in, so ask for a short-lived signed link.
+  // a link belongs to one filter/room; switching shows no PDF button until the new link arrives
+  const linkFor = `${property.id}|${minDays}|${room ?? ""}`;
+  const [pdfLink, setPdfLink] = useState<{ for: string; href: string } | null>(null);
+  const pdfHref = pdfLink?.for === linkFor ? pdfLink.href : undefined;
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      const token = await auth().currentUser?.getIdToken();
+      if (!token) return;
+      const res = await fetch("/api/pdf/notices-link", {
+        method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ propertyId: property.id, min: minDays, room: room ?? "" }),
+      });
+      const json = (await res.json().catch(() => ({}))) as { href?: string };
+      if (alive && json.href) setPdfLink({ for: linkFor, href: json.href });
+    })().catch(() => {});
+    return () => { alive = false; };
+  }, [linkFor, property.id, minDays, room]);
 
   // PromptPay QR with each room's exact total — scan and pay from the door, no amount to type.
   const [qr, setQr] = useState<Record<string, string>>({});
@@ -46,7 +67,8 @@ export default function Notices() {
 
   return (
     <main className="slips">
-      <PrintBar backHref="/rooms" />
+      {/* key: remount when the PDF link arrives, so the iPhone share sheet prepares the right file */}
+      <PrintBar key={pdfHref ?? "none"} backHref="/rooms" pdfHref={pdfHref} />
       <nav className="notice-filter">
         {NOTICE_FILTERS.map((f) => (
           <Link key={f.days} href={`/print/notices?min=${f.days}`} className={f.days === minDays ? "on" : ""}>{f.label}</Link>
@@ -79,73 +101,7 @@ export default function Notices() {
           <Link href="/rooms" className="empty-link">กลับไปหน้าห้อง</Link>
         </div>
       ) : (
-        pages.map((page, i) => (
-          <section className="page" key={i}>
-            {page.map((n) => {
-              return (
-                <article className={`slip notice ${n.tone === "formal" ? "full" : ""}`} key={n.roomId}>
-                  <p className="title">{NOTICE_TITLE[n.tone]}</p>
-                  <p className="org">{property.name}{phone ? ` · โทร ${phone}` : ""}</p>
-                  <div className="meta">
-                    <div>
-                      <p className="room">ห้อง {n.roomNo}</p>
-                      <p>เรียน ผู้เช่าห้องพัก</p>
-                    </div>
-                    <p>วันที่ {thaiDate(issued, "full")}</p>
-                  </div>
-                  <div className="body">
-                    {NOTICE_BODY[n.tone].map((p) => <p key={p}>{p}</p>)}
-                  </div>
-                  <table>
-                    <thead>
-                      <tr><th>รอบ</th><th>ครบกำหนด</th><th className="num">เกินกำหนดชำระ</th><th className="num">ยอดค้างชำระ (บาท)</th></tr>
-                    </thead>
-                    <tbody>
-                      {n.bills.map((b) => (
-                        <tr key={b.id}>
-                          <td>{cycleLabel(cycleOf(b.periodStart), "full")}</td>
-                          {/* due as soon as issued — a future due date would read as "no hurry yet" */}
-                          <td>{printedDueDate(b) ? thaiDate(printedDueDate(b)!) : "—"}</td>
-                          <td className="num">{b.days > 0 ? `${b.days} วัน` : "—"}</td>
-                          <td className="num">{b.balance.toLocaleString("th-TH")}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                    <tfoot>
-                      <tr><td colSpan={3}>ยอดค้างชำระรวม</td><td className="num">{n.total.toLocaleString("th-TH")}</td></tr>
-                    </tfoot>
-                  </table>
-
-                  {property.promptpayId || property.accountNo ? (
-                    <div className="notice-pay">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      {qr[n.roomId] ? <img src={qr[n.roomId]} alt="QR พร้อมเพย์" className="qr" /> : null}
-                      <div>
-                        <p className="notice-pay-title">
-                          {property.promptpayId ? `สแกนจ่ายพร้อมเพย์ ${n.total.toLocaleString("th-TH")} บาท` : `ชำระได้ที่ ${property.payMethod ?? ""}`}
-                        </p>
-                        {property.accountNo ? <p>{property.payMethod ? `${property.payMethod} ` : ""}{property.accountNo}{property.accountName ? ` · ${property.accountName}` : ""}</p>
-                          : property.accountName ? <p>{property.accountName}</p> : null}
-                        {property.lineId ? <p>โอนแล้วส่งสลิปทางไลน์ <strong className="line-id">{property.lineId}</strong></p>
-                          : property.payNote ? <p>{property.payNote}</p> : null}
-                      </div>
-                    </div>
-                  ) : null}
-
-                  <div className="foot">
-                    <span>หากท่านได้ชำระเงินเรียบร้อยแล้ว ขออภัยในความคลาดเคลื่อน และขอขอบคุณสำหรับความร่วมมือ</span>
-                    <span className="sign">ด้วยความนับถือ<br />ผู้ดูแลอาคาร</span>
-                  </div>
-
-                  {/* the formal deadline counts from the day the tenant receives it — keep proof of that day */}
-                  {n.tone === "formal" ? (
-                    <p className="receipt">ลงชื่อผู้รับหนังสือ <span className="rule" /> วันที่รับ <span className="rule short" /></p>
-                  ) : null}
-                </article>
-              );
-            })}
-          </section>
-        ))
+        <NoticeSheets pages={pages} property={property} qr={qr} issued={issued} />
       )}
     </main>
   );
