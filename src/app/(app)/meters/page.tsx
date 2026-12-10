@@ -13,7 +13,7 @@ import { hardGo } from "@/lib/nav";
 import { editBill, fixPrevReading, issueBill, saveReadings } from "@/lib/ops";
 import { meterBill, total, type BillItem } from "@/lib/billing";
 import { carryAmount, carryOverBills, tenancyLeaseIds } from "@/lib/carry";
-import { addDays, dueDateAfterPeriod, monthRange, periodOf, todayBkk } from "@/lib/dates";
+import { addDays, monthRange, periodOf, todayBkk } from "@/lib/dates";
 import { thb, type Bill, type MeterReading } from "@/lib/model";
 
 type Row = { elecPrev: string; elecCurr: string; waterPrev: string; waterCurr: string; other: string; discount: string };
@@ -121,7 +121,8 @@ export default function MetersPage() {
       const tenant = tenants.get(p.lease.tenantId);
       out.push(await issueBill(property, {
         room: p.room, tenantName: tenant?.fullName ?? "", tenantPhone: tenant?.phone ?? "", leaseId: p.lease.id, bookingId: null,
-        periodStart: start, periodEnd: end, dueDate: dueDateAfterPeriod(period, p.lease.dueDay), items: p.items!,
+        // due the day it is issued — tenants pay right after the bill comes out (lib/due.ts)
+        periodStart: start, periodEnd: end, dueDate: today, items: p.items!,
         meter: { readOn: p.saved?.readOn ?? today, elec: num(p.r.elecCurr), water: num(p.r.waterCurr), id: p.saved?.id }, carryFrom: p.carry,
       }));
       setIssued([...out]);

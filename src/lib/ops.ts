@@ -122,6 +122,27 @@ export async function editBill(p: Property, bill: Bill, items: BillItem[], note 
   await batch.commit();
 }
 
+/**
+ * Open bills issued before "due on issue" still carry a due date in the next month.
+ * Move each to its issue date, on the bill and on the tenant's bill link. Paid and carried bills
+ * are history and stay as they were. Returns how many bills moved.
+ */
+export async function dueOnIssue(p: Property, bills: Bill[]): Promise<number> {
+  const { billsDueLater } = await import("./due");
+  const todo = billsDueLater(bills);
+  // two writes per bill + one audit entry, well under Firestore's 500 per batch
+  for (let i = 0; i < todo.length; i += 200) {
+    const batch = writeBatch(db());
+    for (const b of todo.slice(i, i + 200)) {
+      batch.update(ref(p.id, "bills", b.id), { dueDate: b.issueDate });
+      batch.set(doc(db(), "publicBills", b.publicToken), { propertyId: p.id, property: publicProperty(p), dueDate: b.issueDate }, { merge: true });
+    }
+    if (i === 0) audit(batch, p.id, "bill.due-on-issue", "bill", todo[0].id, `ปรับวันครบกำหนดบิลค้าง ${todo.length} ใบ เป็นวันออกบิล`);
+    await batch.commit();
+  }
+  return todo.length;
+}
+
 export async function receivePayment(p: Property, billId: string, amount: number, method: Payment["method"], bankRef = "") {
   if (!(amount > 0)) throw new Error("จำนวนเงินต้องมากกว่า 0");
   const receiptNo = await nextDocNo(p.id, "receipt", p.docPrefix || "EA");
