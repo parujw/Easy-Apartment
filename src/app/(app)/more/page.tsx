@@ -262,7 +262,7 @@ export default function MorePage() {
       <div className="overflow-hidden rounded-[20px] bg-surface ring-1 ring-line">
         <Row label="ใบจดมิเตอร์ ทุกห้อง" onClick={() => hardGo("/print/slips")} />
         <Row label="ใบจดมิเตอร์เปล่า" onClick={() => hardGo("/print/slips/blank")} />
-        <Row label="ใบเตือนค้างจ่าย ติดประตู" onClick={() => hardGo("/print/notices")} />
+        <Row label="พิมพ์ใบแจ้งเตือนชำระค่าเช่า" onClick={() => hardGo("/print/notices")} />
       </div>) },
     { key: "rooms", label: "ห้องพัก", hint: "เพิ่มห้อง", writer: true, node: <RoomsSection /> },
     { key: "import", label: "นำเข้าจาก Excel", owner: true, node: <ImportSection /> },
