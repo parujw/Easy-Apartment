@@ -1,7 +1,7 @@
 "use client";
 
 // ติดตามค่าชำระ — every room that has not paid, one card each, longest overdue first, with what to do
-// next: call · copy a reminder (with each bill's link and its PromptPay QR) · print that room's notice ·
+// next: call · copy a reminder (amounts + the account to pay into) · print that room's notice ·
 // open the room to take the payment. Amounts come from the same buildNotices as the printed notice,
 // so the call, the chat and the paper all show the same number.
 import { useState } from "react";
@@ -26,7 +26,6 @@ export default function CollectionsPage() {
     .sort((a, b) => b.maxDays - a.maxDays || a.roomNo.localeCompare(b.roomNo, "th", { numeric: true }));
   const total = notices.reduce((s, n) => s + n.total, 0);
   const lateRooms = notices.filter((n) => n.maxDays > 0).length;
-  const tokenOf = new Map(openBills.map((b) => [b.id, b.publicToken]));
   // the tenant living in the room now; the bill's own name if the room has no active lease
   const tenantOf = (roomId: string) => { const l = activeLease.get(roomId); return l ? tenants.get(l.tenantId) : undefined; };
   const billName = (roomId: string) => openBills.find((b) => b.roomId === roomId)?.tenantName ?? "";
@@ -68,7 +67,7 @@ export default function CollectionsPage() {
           const tenant = tenantOf(n.roomId);
           const name = tenant?.fullName || billName(n.roomId);
           const phone = localPhone(tenant?.phone);
-          const text = noticeMessage({ ...n, tenantName: name }, property, (id) => `${window.location.origin}/b/${tokenOf.get(id) ?? ""}`);
+          const text = noticeMessage({ ...n, tenantName: name }, property);
           return (
             <article key={n.roomId} className="rounded-[20px] bg-surface p-4 ring-1 ring-line">
               <div className="flex items-start justify-between gap-3">
