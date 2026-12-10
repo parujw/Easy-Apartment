@@ -1,30 +1,20 @@
 "use client";
 
-// Overdue notices for the door — A4, 2 per sheet, one per room (several overdue bills on one notice).
-// Same wording and layout as Wilai Communities V3 (/bills/notices).
+// Payment reminders — A4, one per room (several open bills on one notice). A formal letter (over 30 days)
+// gets a whole page with a signed-receipt line; the others go 2 per sheet. Same wording as Wilai V3.
+// Hand them to the tenant or slip them under the door — never post debts in a shared area — so the
+// tenant's name is not printed: a dropped notice does not say whose debt it is.
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import QRCode from "qrcode";
 import { useProperty } from "@/components/property-provider";
 import { useData } from "@/components/data-provider";
 import PrintBar from "@/components/print-bar";
 import { todayBkk } from "@/lib/dates";
-import { chunk, cycleLabel, cycleOf, daysOverdue, localPhone, reminderTone, thaiDate, type ReminderTone } from "@/lib/thai-format";
-
-const FILTERS = [{ days: 1, label: "ค้างทุกห้อง" }, { days: 8, label: "เกิน 7 วัน" }, { days: 31, label: "เกิน 30 วัน" }];
-
-const NOTICE_TITLE: Record<ReminderTone, string> = {
-  gentle: "แจ้งเตือนการชำระค่าเช่า",
-  firm: "แจ้งค้างชำระค่าเช่า",
-  formal: "หนังสือทวงถามค่าเช่าค้างชำระ",
-};
-const NOTICE_BODY: Record<ReminderTone, string> = {
-  gentle: "ทางหอพักขอแจ้งยอดค่าเช่าที่ครบกำหนดแล้วตามรายการด้านล่าง หากท่านชำระแล้ว ขออภัยและขอบคุณมาก",
-  firm: "ยอดค่าเช่าตามรายการด้านล่างเลยกำหนดชำระแล้ว กรุณาชำระภายใน 3 วันนับจากวันที่ในใบนี้ หรือติดต่อแจ้งกำหนดวันชำระกับผู้ดูแล",
-  formal: "ยอดค่าเช่าตามรายการด้านล่างค้างชำระเกินกว่า 30 วัน ขอให้ติดต่อผู้ดูแลเพื่อชำระหรือตกลงแผนการชำระภายใน 7 วันนับจากวันที่ในใบนี้ มิฉะนั้นทางหอพักจำเป็นต้องดำเนินการตามสัญญาเช่าต่อไป",
-};
-
-type Notice = { roomId: string; roomNo: string; tenantName: string; total: number; maxDays: number; tone: ReminderTone;
-  bills: { id: string; cycle: string; dueDate: string; balance: number; days: number }[] };
+import { NOTICE_BODY, NOTICE_FILTERS, NOTICE_TITLE, buildNotices, noticeTotals, paginateNotices } from "@/lib/notices";
+import { promptPayPayload } from "@/lib/promptpay";
+import { cycleLabel, cycleOf, localPhone, thaiDate } from "@/lib/thai-format";
 
 export default function Notices() {
   const sp = useSearchParams();
@@ -32,88 +22,137 @@ export default function Notices() {
   const { openBills } = useData();
   const min = sp.get("min");
   const room = sp.get("room");
-  const minDays = /^\d{1,3}$/.test(min ?? "") ? Math.max(1, Number(min)) : 1;
-  const today = new Date();
+  const minDays = /^\d{1,3}$/.test(min ?? "") ? Number(min) : 0;
   const issued = todayBkk();
 
-  const byRoom = new Map<string, Notice>();
-  for (const b of openBills) {
-    const balance = Math.round((b.total - b.paid) * 100) / 100;
-    if (balance <= 0) continue;
-    const days = daysOverdue(b.dueDate, today);
-    if (days < minDays) continue;
-    const n = byRoom.get(b.roomId) ?? { roomId: b.roomId, roomNo: b.roomNumber, tenantName: b.tenantName, bills: [], total: 0, maxDays: 0, tone: "gentle" as ReminderTone };
-    n.bills.push({ id: b.id, cycle: cycleOf(b.periodStart), dueDate: b.dueDate, balance, days });
-    n.total += balance;
-    n.maxDays = Math.max(n.maxDays, days);
-    byRoom.set(b.roomId, n);
-  }
-  const notices = [...byRoom.values()]
-    .map((n) => ({ ...n, tone: reminderTone(n.maxDays), bills: n.bills.sort((a, b) => a.cycle.localeCompare(b.cycle)) }))
-    .filter((n) => !room || n.roomNo === room)
-    .sort((a, b) => a.roomNo.localeCompare(b.roomNo, "th", { numeric: true }));
+  const notices = buildNotices(openBills, new Date(), minDays).filter((n) => !room || n.roomNo === room);
+  const pages = paginateNotices(notices);
+  const sum = notices.reduce((s, n) => s + n.total, 0);
+  const overdueRooms = notices.filter((n) => n.maxDays > 0).length;
   const phone = localPhone(property.phone);
+
+  // PromptPay QR with each room's exact total — scan and pay from the door, no amount to type.
+  const [qr, setQr] = useState<Record<string, string>>({});
+  const qrKey = notices.map((n) => `${n.roomId}:${n.total}`).join("|");
+  useEffect(() => {
+    if (!property.promptpayId) return;
+    let alive = true;
+    Promise.all(
+      notices.map(async (n) => [n.roomId, await QRCode.toDataURL(promptPayPayload(property.promptpayId, n.total), { margin: 1, width: 320 })] as const),
+    ).then((pairs) => { if (alive) setQr(Object.fromEntries(pairs)); });
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [qrKey, property.promptpayId]);
 
   return (
     <main className="slips">
       <PrintBar backHref="/rooms" />
       <nav className="notice-filter">
-        {FILTERS.map((f) => (
+        {NOTICE_FILTERS.map((f) => (
           <Link key={f.days} href={`/print/notices?min=${f.days}`} className={f.days === minDays ? "on" : ""}>{f.label}</Link>
         ))}
       </nav>
+
+      {notices.length > 0 ? (
+        <div className="notice-summary">
+          <p className="notice-tip">ส่งถึงมือผู้เช่าหรือใส่ซองสอดใต้ประตู ไม่ติดประกาศ · ฉบับทางการให้ผู้รับเซ็นรับแล้วเก็บสำเนาไว้เป็นหลักฐาน</p>
+          <p>
+            <strong>{notices.length} ห้อง</strong> · รวม <strong>{sum.toLocaleString("th-TH")} บาท</strong>
+            {overdueRooms < notices.length ? ` · เลยกำหนดแล้ว ${overdueRooms} ห้อง` : ""} · {pages.length} แผ่น
+          </p>
+          <p className="notice-rooms">
+            {room ? (
+              <Link href={`/print/notices?min=${minDays}`}>‹ ทุกห้อง</Link>
+            ) : (
+              notices.map((n) => (
+                <Link key={n.roomId} href={`/print/notices?min=${minDays}&room=${encodeURIComponent(n.roomNo)}`}>{n.roomNo}</Link>
+              ))
+            )}
+          </p>
+        </div>
+      ) : null}
+
       {notices.length === 0 ? (
         <div className="empty">
           <p className="empty-title">ไม่มีห้องค้างชำระ</p>
-          <p>ไม่มีบิลที่เลยกำหนดตามเงื่อนไขนี้</p>
+          <p>ไม่มีบิลที่ยังไม่ชำระตามเงื่อนไขนี้</p>
           <Link href="/rooms" className="empty-link">กลับไปหน้าห้อง</Link>
         </div>
       ) : (
-        chunk(notices, 2).map((page, i) => (
+        pages.map((page, i) => (
           <section className="page" key={i}>
-            {page.map((n) => (
-              <article className="slip notice" key={n.roomId}>
-                <p className={`title ${n.tone}`}>{NOTICE_TITLE[n.tone]}</p>
-                <p className="org">{property.name}{phone ? ` · โทร ${phone}` : ""}</p>
-                <div className="meta">
-                  <div>
-                    <p className="room">ห้อง {n.roomNo}</p>
-                    <p>เรียน {n.tenantName || "ผู้เช่า"}</p>
+            {page.map((n) => {
+              const totals = noticeTotals(n);
+              return (
+                <article className={`slip notice ${n.tone === "formal" ? "full" : ""}`} key={n.roomId}>
+                  <p className="title">{NOTICE_TITLE[n.tone]}</p>
+                  <p className="org">{property.name}{phone ? ` · โทร ${phone}` : ""}</p>
+                  <div className="meta">
+                    <div>
+                      <p className="room">ห้อง {n.roomNo}</p>
+                      <p>เรียน ผู้เช่าห้องพัก</p>
+                    </div>
+                    <p>วันที่ {thaiDate(issued, "full")}</p>
                   </div>
-                  <p>วันที่ {thaiDate(issued, "full")}</p>
-                </div>
-                <p className="body">{NOTICE_BODY[n.tone]}</p>
-                <table>
-                  <thead>
-                    <tr><th>รอบ</th><th>ครบกำหนด</th><th className="num">เกินมา</th><th className="num">ยอดค้าง (บาท)</th></tr>
-                  </thead>
-                  <tbody>
-                    {n.bills.map((b) => (
-                      <tr key={b.id}>
-                        <td>{cycleLabel(b.cycle, "full")}</td>
-                        <td>{thaiDate(b.dueDate)}</td>
-                        <td className="num">{b.days} วัน</td>
-                        <td className="num">{b.balance.toLocaleString("th-TH")}</td>
+                  <div className="body">
+                    {NOTICE_BODY[n.tone].map((p) => <p key={p}>{p}</p>)}
+                  </div>
+                  <table>
+                    <thead>
+                      <tr><th>รอบ</th><th>ครบกำหนด</th><th className="num">เกินกำหนดชำระ</th><th className="num">ยอดค้างชำระ (บาท)</th></tr>
+                    </thead>
+                    <tbody>
+                      {n.bills.map((b) => (
+                        <tr key={b.id}>
+                          <td>{cycleLabel(cycleOf(b.periodStart), "full")}</td>
+                          <td>{thaiDate(b.dueDate)}</td>
+                          <td className="num">{b.days > 0 ? `${b.days} วัน` : "ยังไม่เลย"}</td>
+                          <td className="num">{b.balance.toLocaleString("th-TH")}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                    <tfoot>
+                      {totals.overdue > 0 && totals.notYetDue > 0 ? (
+                        <>
+                          <tr className="sub"><td colSpan={3}>ยอดค้างชำระที่เกินกำหนด</td><td className="num">{totals.overdue.toLocaleString("th-TH")}</td></tr>
+                          <tr className="sub"><td colSpan={3}>ยอดที่ยังไม่ถึงกำหนดชำระ</td><td className="num">{totals.notYetDue.toLocaleString("th-TH")}</td></tr>
+                        </>
+                      ) : null}
+                      <tr>
+                        <td colSpan={3}>{totals.overdue === 0 ? "ยอดที่ต้องชำระ" : totals.notYetDue === 0 ? "ยอดค้างชำระที่เกินกำหนด" : "ยอดเรียกเก็บรวม"}</td>
+                        <td className="num">{totals.total.toLocaleString("th-TH")}</td>
                       </tr>
-                    ))}
-                  </tbody>
-                  <tfoot>
-                    <tr><td colSpan={3}>รวมยอดค้างชำระ</td><td className="num">{n.total.toLocaleString("th-TH")}</td></tr>
-                  </tfoot>
-                </table>
-                {property.accountNo ? (
-                  <p className="pay">
-                    ชำระได้ที่ {property.payMethod} {property.accountNo}
-                    {property.accountName ? ` (${property.accountName})` : ""}
-                    {property.payNote ? ` · ${property.payNote}` : ""}
-                  </p>
-                ) : null}
-                <div className="foot">
-                  <span>หากชำระแล้ว โปรดแจ้งผู้ดูแลพร้อมหลักฐานการโอน</span>
-                  <span>ผู้ดูแลหอพัก</span>
-                </div>
-              </article>
-            ))}
+                    </tfoot>
+                  </table>
+
+                  {property.promptpayId || property.accountNo ? (
+                    <div className="notice-pay">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      {qr[n.roomId] ? <img src={qr[n.roomId]} alt="QR พร้อมเพย์" className="qr" /> : null}
+                      <div>
+                        <p className="notice-pay-title">
+                          {property.promptpayId ? `สแกนจ่ายพร้อมเพย์ ${totals.total.toLocaleString("th-TH")} บาท` : `ชำระได้ที่ ${property.payMethod ?? ""}`}
+                        </p>
+                        {property.accountNo ? <p>{property.payMethod ? `${property.payMethod} ` : ""}{property.accountNo}{property.accountName ? ` · ${property.accountName}` : ""}</p>
+                          : property.accountName ? <p>{property.accountName}</p> : null}
+                        {property.lineId ? <p>โอนแล้วส่งสลิปทางไลน์ <strong className="line-id">{property.lineId}</strong></p>
+                          : property.payNote ? <p>{property.payNote}</p> : null}
+                      </div>
+                    </div>
+                  ) : null}
+
+                  <div className="foot">
+                    <span>หากท่านได้ชำระเงินเรียบร้อยแล้ว ขออภัยในความคลาดเคลื่อน และขอขอบคุณสำหรับความร่วมมือ</span>
+                    <span className="sign">ด้วยความนับถือ<br />ผู้ดูแลอาคาร</span>
+                  </div>
+
+                  {/* the formal deadline counts from the day the tenant receives it — keep proof of that day */}
+                  {n.tone === "formal" ? (
+                    <p className="receipt">ลงชื่อผู้รับหนังสือ <span className="rule" /> วันที่รับ <span className="rule short" /></p>
+                  ) : null}
+                </article>
+              );
+            })}
           </section>
         ))
       )}

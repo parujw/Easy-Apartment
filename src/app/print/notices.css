@@ -1,18 +1,78 @@
-/* Copied from Wilai Communities V3 (src/app/bills/notices/notices.css) — layout unchanged. */
-/* ใบเตือนค้างชำระ — ใช้โครง .slips/.page/.slip จาก slips.css แผ่นละ 2 ใบ */
-.notice .title { font-size: 15pt; font-weight: 800; }
-.notice .title.formal { color: #b91c1c; }
+/* Copied from Wilai Communities V3 (src/app/bills/notices/notices.css) — keep the two in step. */
+/* ใบเตือนชำระ — ใช้โครง .slips/.page/.slip จาก slips.css แผ่นละ 2 ใบ ความสูงใบคงที่ 130mm */
+/* หัวใบสีน้ำเงินเข้มทุกระดับ — ทางการและสุภาพ ไม่ใช้สีแดงที่อ่านเป็นการทวงหนี้ */
+.notice .title { margin: 0; color: #1e3a8a; font-size: 15pt; font-weight: 800; }
 .notice .meta { display: flex; justify-content: space-between; align-items: flex-end; margin-top: 3mm; }
 .notice .room { font-size: 20pt; font-weight: 800; line-height: 1; }
-.notice .body { margin-top: 3mm; font-size: 10pt; }
+.notice .body { margin-top: 2.5mm; font-size: 9.5pt; line-height: 1.4; }
+.notice .body p { margin: 0 0 1mm; text-indent: 6mm; }
 .notice table { width: 100%; border-collapse: collapse; margin-top: 3mm; font-size: 9.5pt; }
 .notice th, .notice td { border-bottom: 1px solid var(--line); padding: 1.2mm 1.5mm; text-align: left; }
 .notice th { color: var(--muted); font-weight: 600; }
 .notice td.num, .notice th.num { text-align: right; }
 .notice tfoot td { font-weight: 800; font-size: 11pt; border-bottom: none; }
-.notice .pay { margin-top: 3mm; padding: 2mm 3mm; background: var(--box); border-radius: 2mm; font-size: 9.5pt; }
-.notice .foot { margin-top: 4mm; display: flex; justify-content: space-between; color: var(--muted); font-size: 9pt; }
-.notice-filter { display: flex; gap: 2mm; justify-content: center; margin: 4mm 0; font-size: 10pt; }
+.notice tfoot tr.sub td { padding-top: 0.6mm; padding-bottom: 0.6mm; color: var(--ink-soft); font-size: 9.5pt; font-weight: 600; }
+.notice .foot { margin-top: 2.5mm; display: flex; justify-content: space-between; align-items: flex-end; gap: 6mm; color: var(--muted); font-size: 8.5pt; }
+.notice .foot .sign { flex-shrink: 0; color: var(--ink); text-align: center; }
+.notice .receipt { display: flex; align-items: baseline; gap: 2mm; margin: 2.5mm 0 0; font-size: 9pt; }
+.notice .receipt .rule { flex: 1; }
+.notice-tip { margin-bottom: 6px !important; color: var(--muted); font-size: 9.5pt; }
+
+/* ฉบับทางการ — หนังสือเต็มแผ่น A4 ตัวใหญ่ขึ้น ไม่ใช้ความสูงคงที่ครึ่งแผ่นของใบอื่น */
+.notice.full { height: auto; min-height: 270mm; overflow: visible; border-bottom: 0; padding: 8mm 10mm 0; font-size: 11pt; }
+.notice.full .title { font-size: 19pt; text-align: center; }
+.notice.full .org { text-align: center; font-size: 10pt; white-space: normal; }
+.notice.full .meta { margin-top: 8mm; }
+.notice.full .room { font-size: 22pt; }
+.notice.full .body { margin-top: 6mm; font-size: 11.5pt; line-height: 1.65; }
+.notice.full .body p { margin-bottom: 3mm; text-indent: 10mm; }
+.notice.full table { margin-top: 5mm; font-size: 11pt; }
+.notice.full th, .notice.full td { padding: 2mm; }
+.notice.full tfoot td { font-size: 12.5pt; }
+.notice.full tfoot tr.sub td { font-size: 11pt; }
+.notice.full .notice-pay { margin-top: 6mm; padding: 3mm 4mm; font-size: 10.5pt; }
+.notice.full .notice-pay .qr { width: 26mm; height: 26mm; }
+.notice.full .notice-pay-title { font-size: 11.5pt; }
+.notice.full .foot { margin-top: 8mm; font-size: 10pt; }
+.notice.full .foot .sign { font-size: 11pt; line-height: 2; }
+.notice.full .receipt { margin-top: 14mm; font-size: 11pt; }
+
+/* ช่องทางชำระ — QR 20mm เท่ากับ QR ไลน์ในใบจดมิเตอร์ สแกนติดสบาย */
+.notice-pay {
+  display: flex;
+  align-items: center;
+  gap: 4mm;
+  margin-top: 3mm;
+  border-radius: 1.5mm;
+  background: var(--box);
+  padding: 2mm 3mm;
+  font-size: 9pt;
+  line-height: 1.4;
+}
+.notice-pay p { margin: 0; }
+.notice-pay-title { font-weight: 800; font-size: 10pt; }
+
+.notice-filter { display: flex; flex-wrap: wrap; gap: 2mm; justify-content: center; margin: 4mm 0 2mm; font-size: 10pt; }
 .notice-filter a { padding: 1.5mm 3mm; border-radius: 999px; background: #f3f4f6; color: inherit; text-decoration: none; }
 .notice-filter a.on { background: #1f2937; color: #fff; }
-@media print { .notice-filter { display: none; } }
+
+/* สรุปบนจอ — กี่ห้อง กี่บาท กี่แผ่น และพิมพ์ใหม่ทีละห้อง */
+.notice-summary {
+  box-sizing: border-box;
+  width: 210mm;
+  max-width: calc(100vw - 32px);
+  margin: 0 auto 16px;
+  border-radius: 3mm;
+  background: #fff;
+  padding: 10px 14px;
+  font-size: 10.5pt;
+  text-align: center;
+}
+.notice-summary p { margin: 0; }
+.notice-rooms { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; margin-top: 8px !important; }
+.notice-rooms a { padding: 2px 9px; border-radius: 999px; background: #f3f1ed; color: inherit; font-size: 9.5pt; font-weight: 700; text-decoration: none; }
+
+@media print {
+  .notice-filter, .notice-summary { display: none; }
+  .notice-pay, .notice-pay .qr { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+}
