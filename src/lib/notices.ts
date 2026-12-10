@@ -76,15 +76,6 @@ export function buildNotices(bills: NoticeBill[], today = new Date(), minDays = 
 }
 
 /**
- * Due date printed on the notice — only one already past. Tenants pay as soon as the bill is issued,
- * but dueDate is a day of the next month (a December bill is due 5 January); printing that tells the
- * tenant there is no hurry. So a future due date is left blank and the total is not split.
- */
-export function printedDueDate(bill: { dueDate: string; days: number }): string | null {
-  return bill.days > 0 ? bill.dueDate : null;
-}
-
-/**
  * Sheets: a formal letter gets a whole A4 page (longer text + a signed-receipt line, kept as evidence),
  * the others pair up two per sheet in room order, cut along the dashed line.
  */
