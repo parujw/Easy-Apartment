@@ -32,3 +32,35 @@ export async function renderPdf(url: string, ready: string): Promise<Uint8Array>
     await page.close().catch(() => {});
   }
 }
+
+/**
+ * A PDF of HTML the owner's own screen sent (pages the server cannot read itself, like the payment
+ * reminders). Only this app's own files and inline data load: any other address in the HTML is
+ * blocked, so posted HTML cannot make the server fetch other sites or internal addresses.
+ */
+export async function renderHtmlPdf(html: string, origin: string): Promise<Uint8Array> {
+  shared ??= browser();
+  let b: Browser;
+  try { b = await shared; if (!b.connected) throw new Error("closed"); } catch { shared = browser(); b = await shared; }
+  const page = await b.newPage();
+  // The HTML is served to the page under this app's own address (answered right here, the server is never
+  // asked), so its stylesheets and fonts load as same-origin. A blank page (setContent) has no origin and
+  // Chrome refuses to load them, which printed the reminders with no styling.
+  const self = `${origin}/__pdf__/${Date.now()}`;
+  try {
+    await page.setJavaScriptEnabled(false);
+    await page.setRequestInterception(true);
+    page.on("request", (r) => {
+      const url = r.url();
+      if (url === self) void r.respond({ status: 200, contentType: "text/html; charset=utf-8", body: html });
+      else if (url.startsWith("data:") || url.startsWith(`${origin}/_next/static/`)) void r.continue();
+      else void r.abort();
+    });
+    await page.emulateMediaType("print");
+    await page.goto(self, { waitUntil: "load", timeout: 20_000 });
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    return await page.pdf({ format: "A4", printBackground: true, preferCSSPageSize: true });
+  } finally {
+    await page.close().catch(() => {});
+  }
+}

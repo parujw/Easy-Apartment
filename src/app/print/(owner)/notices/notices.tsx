@@ -31,26 +31,21 @@ export default function Notices() {
   const sum = notices.reduce((s, n) => s + n.total, 0);
   const overdueRooms = notices.filter((n) => n.maxDays > 0).length;
 
-  // Like the invoice: the PDF is made on the server, so "พิมพ์" works in home-screen apps and LINE too
-  // (window.print does not). The server page is not signed in, so ask for a short-lived signed link.
-  // a link belongs to one filter/room; switching shows no PDF button until the new link arrives
-  const linkFor = `${property.id}|${minDays}|${room ?? ""}`;
-  const [pdfLink, setPdfLink] = useState<{ for: string; href: string } | null>(null);
-  const pdfHref = pdfLink?.for === linkFor ? pdfLink.href : undefined;
-  useEffect(() => {
-    let alive = true;
-    (async () => {
-      const token = await auth().currentUser?.getIdToken();
-      if (!token) return;
-      const res = await fetch("/api/pdf/notices-link", {
-        method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ propertyId: property.id, min: minDays, room: room ?? "" }),
-      });
-      const json = (await res.json().catch(() => ({}))) as { href?: string };
-      if (alive && json.href) setPdfLink({ for: linkFor, href: json.href });
-    })().catch(() => {});
-    return () => { alive = false; };
-  }, [linkFor, property.id, minDays, room]);
+  // Like the invoice, "พิมพ์" hands over a PDF made on the server (window.print does nothing in home-screen
+  // apps and LINE). Only this signed-in screen can read the bills, so it sends the sheets it shows.
+  async function pdfFetch(): Promise<Response> {
+    const main = document.querySelector("main.slips")?.cloneNode(true) as HTMLElement | undefined;
+    if (!main) throw new Error("no sheets");
+    main.querySelectorAll(".print-bar, .notice-filter, .notice-summary").forEach((el) => el.remove());
+    const head = [...document.head.querySelectorAll('link[rel="stylesheet"], style')].map((el) => el.outerHTML).join("");
+    const html = `<!doctype html><html lang="th"><head><meta charset="utf-8"><base href="${location.origin}/">${head}</head>` +
+      `<body><div class="print-screen" style="font-family: Sarabun, sans-serif">${main.outerHTML}</div></body></html>`;
+    const token = await auth().currentUser?.getIdToken();
+    return fetch("/api/pdf/html", {
+      method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token ?? ""}` },
+      body: JSON.stringify({ html, name: room ? `notice-${room}` : "notices" }),
+    });
+  }
 
   // PromptPay QR with each room's exact total — scan and pay from the door, no amount to type.
   const [qr, setQr] = useState<Record<string, string>>({});
@@ -65,10 +60,13 @@ export default function Notices() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [qrKey, property.promptpayId]);
 
+  const ready = notices.length > 0 && (!property.promptpayId || notices.every((n) => qr[n.roomId]));
+
   return (
     <main className="slips">
-      {/* key: remount when the PDF link arrives, so the iPhone share sheet prepares the right file */}
-      <PrintBar key={pdfHref ?? "none"} backHref="/rooms" pdfHref={pdfHref} />
+      {/* PDF only once every room's QR is drawn; key: remount when the sheets change, so the iPhone share
+          sheet prepares the file of what is on screen now */}
+      <PrintBar key={ready ? qrKey : "loading"} backHref="/rooms" pdfFetch={ready ? pdfFetch : undefined} />
       <nav className="notice-filter">
         {NOTICE_FILTERS.map((f) => (
           <Link key={f.days} href={`/print/notices?min=${f.days}`} className={f.days === minDays ? "on" : ""}>{f.label}</Link>
