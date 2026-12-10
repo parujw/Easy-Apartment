@@ -1,6 +1,6 @@
 // The printed payment reminders, shared by the owner's screen (/print/notices) and the server page the
 // PDF is made from (/print/notices-pdf/<link>), so the PDF is exactly what the owner sees.
-import { NOTICE_BODY, NOTICE_TITLE, printedDueDate, type Notice } from "@/lib/notices";
+import { NOTICE_BODY, NOTICE_TITLE, type Notice } from "@/lib/notices";
 import { cycleLabel, cycleOf, localPhone, thaiDate } from "@/lib/thai-format";
 
 export type NoticeProperty = {
@@ -30,21 +30,19 @@ export default function NoticeSheets({ pages, property, qr, issued }: {
           </div>
           <table>
             <thead>
-              <tr><th>รอบ</th><th>ครบกำหนด</th><th className="num">เกินกำหนดชำระ</th><th className="num">ยอดค้างชำระ (บาท)</th></tr>
+              {/* owner's choice: month and amount only — no due date or days late on the tenant's copy */}
+              <tr><th>ประจำเดือน</th><th className="num">ยอดค้างชำระ (บาท)</th></tr>
             </thead>
             <tbody>
               {n.bills.map((b) => (
                 <tr key={b.id}>
                   <td>{cycleLabel(cycleOf(b.periodStart), "full")}</td>
-                  {/* due as soon as issued — a future due date would read as "no hurry yet" */}
-                  <td>{printedDueDate(b) ? thaiDate(printedDueDate(b)!) : "—"}</td>
-                  <td className="num">{b.days > 0 ? `${b.days} วัน` : "—"}</td>
                   <td className="num">{b.balance.toLocaleString("th-TH")}</td>
                 </tr>
               ))}
             </tbody>
             <tfoot>
-              <tr><td colSpan={3}>ยอดค้างชำระรวม</td><td className="num">{n.total.toLocaleString("th-TH")}</td></tr>
+              <tr><td>ยอดค้างชำระรวม</td><td className="num">{n.total.toLocaleString("th-TH")}</td></tr>
             </tfoot>
           </table>
 
