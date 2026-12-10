@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildNotices, paginateNotices, printedDueDate, type Notice } from "./notices.ts";
+import { buildNotices, noticeMessage, paginateNotices, printedDueDate, type Notice } from "./notices.ts";
 
 const bill = (over: Partial<{ id: string; roomId: string; roomNumber: string; dueDate: string; period: string; periodStart: string; total: number; paid: number }>) => ({
   id: "b", roomId: "r1", roomNumber: "101", dueDate: "2026-10-05", period: "2026-09", periodStart: "2026-09-01", total: 5000, paid: 0, ...over,
@@ -33,4 +33,16 @@ test("formal letters get a whole page, the rest pair up two per sheet", () => {
   const n = (roomNo: string, tone: Notice["tone"]) => ({ roomNo, tone }) as Notice;
   const pages = paginateNotices([n("101", "formal"), n("102", "firm"), n("103", "gentle"), n("104", "formal"), n("105", "upcoming")]);
   assert.deepEqual(pages.map((p) => p.map((x) => x.roomNo)), [["101"], ["102", "103"], ["104"], ["105"]]);
+});
+
+test("reminder message lists every open bill of the room with its link, and the total", () => {
+  const [n] = buildNotices([
+    bill({ id: "a", period: "2026-10", periodStart: "2026-10-01", dueDate: "2026-10-01" }),
+    bill({ id: "b", period: "2026-11", periodStart: "2026-11-01", dueDate: "2026-11-01", paid: 1000 }),
+  ], today);
+  const text = noticeMessage({ ...n, tenantName: "นายสมชาย ใจดี" }, { name: "อาคาร A", lineId: "@abc" }, (id) => `https://x/b/${id}`);
+  assert.match(text, /^เรียน คุณสมชาย ใจดี/);
+  assert.match(text, /ตุลาคม 2569 5,000 บาท https:\/\/x\/b\/a/);
+  assert.match(text, /รวม 9,000 บาท/);
+  assert.match(text, /@abc/);
 });

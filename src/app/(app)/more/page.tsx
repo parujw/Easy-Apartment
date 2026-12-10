@@ -9,6 +9,7 @@ import { useProperty } from "@/components/property-provider";
 import { useData } from "@/components/data-provider";
 import { Btn, Field, NumField, Select, useAction } from "@/components/ui";
 import { BuildingSection, ExpensesSection, FullPage, ImportSection, LineSection, MaintenanceHistory, Section, TeamSection } from "@/components/more-sections";
+import { MaintenanceForm } from "@/components/quick-add";
 import Link from "next/link";
 import { Row } from "@/components/ui";
 import { hardGo } from "@/lib/nav";
@@ -81,10 +82,14 @@ function MaintenanceSection() {
     query(collection(db(), "properties", property.id, "maintenance"), where("status", "in", ["open", "in_progress"])),
     `${property.id}/maint/open`);
   const [cost, setCost] = useState<Record<string, number | "">>({});
+  const [adding, setAdding] = useState(false);
   const a = useAction();
   return (
     <Section title={`งานซ่อมค้าง (${jobs.length})`}>
-      {jobs.length === 0 && <p className="text-sm text-muted">ไม่มีงานซ่อมค้าง · แจ้งซ่อมได้จากปุ่ม + มุมขวาล่าง</p>}
+      {/* common-area repairs start here (the home shortcut is now ติดตามค่าชำระ); room repairs also from the room sheet */}
+      {adding ? <MaintenanceForm onDone={() => setAdding(false)} />
+        : <Btn kind="ghost" className="w-full" onClick={() => setAdding(true)}>+ แจ้งซ่อม (ห้อง หรือ ส่วนกลาง)</Btn>}
+      {jobs.length === 0 && <p className="text-sm text-muted">ไม่มีงานซ่อมค้าง</p>}
       <ul className="space-y-2">
         {[...jobs].sort((x, y) => x.no.localeCompare(y.no)).map((m) => (
           <li key={m.id} className="rounded-xl p-3 ring-1 ring-black/10">

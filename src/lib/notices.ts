@@ -3,7 +3,7 @@
 //
 // Carried bills never reach here (openBills holds unpaid/partial only), so a debt that moved into a
 // newer bill is counted once — V3 needed extra code for that, this app's carry model already does it.
-import { daysOverdue, reminderTone, type ReminderTone } from "./thai-format.ts";
+import { cycleLabel, cycleOf, daysOverdue, reminderTone, type ReminderTone } from "./thai-format.ts";
 
 /** "upcoming" = nothing is past due yet, the notice only states what to pay */
 export type NoticeTone = ReminderTone | "upcoming";
@@ -98,4 +98,29 @@ export function paginateNotices(notices: Notice[]): Notice[][] {
   }
   if (half.length > 0) pages.push(half);
   return pages;
+}
+
+/**
+ * Reminder text for one room (LINE / SMS), all its open bills in one message, same total as the notice.
+ * Sent to the tenant only, so the name is used — unlike the printed notice. `link` gives each bill's
+ * tenant link (its PromptPay QR carries that bill's exact amount).
+ */
+export function noticeMessage(
+  n: Notice & { tenantName: string },
+  property: { name: string; lineId?: string },
+  link: (billId: string) => string,
+): string {
+  const late = n.maxDays > 0;
+  const who = n.tenantName.trim() ? `คุณ${n.tenantName.trim().replace(/^(คุณ|นาย|นางสาว|นาง|น\.ส\.)\s*/, "")}` : "คุณผู้เช่า";
+  const lines = [
+    late ? `เรียน ${who}` : `สวัสดีค่ะ ${who}`,
+    `${property.name} ขอแจ้งยอดค่าเช่าห้อง ${n.roomNo}${late ? " ที่เกินกำหนดชำระ" : ""}`,
+    ...n.bills.map((b) => `• ${cycleLabel(cycleOf(b.periodStart), "full")} ${b.balance.toLocaleString("th-TH")} บาท ${link(b.id)}`),
+    `รวม ${n.total.toLocaleString("th-TH")} บาท`,
+    late ? "รบกวนชำระโดยเร็ว หรือแจ้งกำหนดวันชำระกลับมาด้วยนะคะ" : "กรุณาชำระโดยเร็วค่ะ",
+    "เปิดลิงก์แล้วสแกน QR จ่ายได้เลย",
+  ];
+  if (property.lineId) lines.push(`โอนแล้วส่งสลิปทางไลน์ ${property.lineId}`);
+  lines.push("หากชำระแล้ว ขออภัยและขอบคุณมากค่ะ 🙏");
+  return lines.join("\n");
 }
