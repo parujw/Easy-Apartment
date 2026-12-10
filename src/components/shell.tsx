@@ -30,6 +30,7 @@ const ICON = {
   tenant: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM19 8v6M22 11h-6",
   repair: "M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z",
   expense: "M12 2v20M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6",
+  collect: "M12 21a9 9 0 1 1 0-18 9 9 0 0 1 0 18zM12 7v5l3 2",
 };
 
 export default function Shell({ children }: { children: React.ReactNode }) {
@@ -45,9 +46,11 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   const pick = (mode: PickMode) => { setRing(false); setPicker(mode); };
   const current = room ? rooms.find((r) => r.id === room.id) : undefined;
 
-  const shortcuts: { key: PickMode | "expense"; label: string }[] = [
+  // ติดตามค่าชำระ replaced แจ้งซ่อม here: chasing unpaid rooms is daily work. Repairs: the room sheet
+  // (per room) and การเงิน → งานซ่อม (common areas).
+  const shortcuts: { key: PickMode | "expense" | "collect"; label: string }[] = [
     { key: "pay", label: "รับเงิน" }, { key: "bill", label: "ออกบิล" }, { key: "tenant", label: "ผู้เช่าใหม่" },
-    { key: "repair", label: "แจ้งซ่อม" }, { key: "expense", label: "จดรายจ่าย" },
+    { key: "collect", label: "ติดตามค่าชำระ" }, { key: "expense", label: "จดรายจ่าย" },
   ];
 
   return (
@@ -61,7 +64,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
               // 5 buttons on an arc of radius 170: ≥ 76 px apart, labels never overlap, all above the dock
               const a = ((150 - i * 30) * Math.PI) / 180;
               return (
-                <button key={s.key} onClick={(e) => { e.stopPropagation(); if (s.key === "expense") { setRing(false); setForm("expense"); } else pick(s.key); }}
+                <button key={s.key} onClick={(e) => { e.stopPropagation(); if (s.key === "expense") { setRing(false); setForm("expense"); } else if (s.key === "collect") { setRing(false); router.push("/collections"); } else pick(s.key); }}
                   className="ea-rise absolute flex w-[72px] flex-col items-center"
                   style={{ left: `calc(50% + ${Math.round(170 * Math.cos(a)) - 36}px)`, bottom: `${Math.round(108 + 170 * Math.sin(a)) - 30}px` }}>
                   <span className="flex h-[60px] w-[60px] items-center justify-center rounded-full bg-white">
