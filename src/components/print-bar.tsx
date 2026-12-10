@@ -16,7 +16,13 @@ const useUA = () => useSyncExternalStore(() => () => {}, () => navigator.userAge
 const useFromLine = () => useSyncExternalStore(() => () => {}, () => { const q = new URLSearchParams(location.search); return q.has("openExternalBrowser") || q.has("handoff"); }, () => false);
 
 /** Top bar on print pages, styled like the app; hidden when printing (.print-bar is display:none in print CSS). */
-export default function PrintBar({ backHref, pdfHref }: { backHref: string; pdfHref?: string }) {
+/**
+ * pdfHref: a GET link to a server-made PDF (invoice). pdfFetch: for owner pages the server cannot read
+ * (no service account needed), the page sends what is on screen and gets the PDF back. Either one turns
+ * "พิมพ์" into the PDF + share-sheet flow that works in home-screen apps and LINE.
+ */
+export default function PrintBar({ backHref, pdfHref, pdfFetch }: { backHref: string; pdfHref?: string; pdfFetch?: () => Promise<Response> }) {
+  const canPdf = !!pdfHref || !!pdfFetch;
   const ua = useUA();
   const fromLine = useFromLine() && !inLine(ua);
   const [doneMsg, setDoneMsg] = useState(false);
@@ -30,7 +36,7 @@ export default function PrintBar({ backHref, pdfHref }: { backHref: string; pdfH
   // iPhone/iPad: Safari's print does not report back, and home-screen apps cannot print at all. So the main
   // button hands a ready PDF to the share sheet (Print is in it). The PDF is made as the page opens, so one tap
   // opens the share sheet straight away.
-  const iosShare = isIOS(ua) && !!pdfHref && !inLine(ua);
+  const iosShare = isIOS(ua) && canPdf && !inLine(ua);
   const prepared = useRef(false);
   useEffect(() => {
     if (!iosShare || prepared.current) return;
@@ -39,10 +45,10 @@ export default function PrintBar({ backHref, pdfHref }: { backHref: string; pdfH
   });
 
   async function makePdf(quiet = false) {
-    if (!pdfHref) return;
+    if (!canPdf) return;
     setPdf("making");
     try {
-      const res = await fetch(pdfHref);
+      const res = pdfFetch ? await pdfFetch() : await fetch(pdfHref!);
       if (!res.ok || !res.headers.get("content-type")?.includes("pdf")) throw new Error(String(res.status));
       const name = decodeURIComponent(res.headers.get("content-disposition")?.match(/filename\*?=(?:UTF-8'')?"?([^";]+)/i)?.[1] ?? "invoice.pdf");
       const file = new File([await res.blob()], name.endsWith(".pdf") ? name : `${name}.pdf`, { type: "application/pdf" });
@@ -77,6 +83,7 @@ export default function PrintBar({ backHref, pdfHref }: { backHref: string; pdfH
     // Inside LINE: printing is not possible, and Safari would ask to log in. The PDF opens right here in LINE,
     // and its share button prints or saves it; the owner stays signed in.
     if (inLine(ua) && pdfHref) { window.location.href = pdfHref; return; }
+    if (inLine(ua) && pdfFetch) { void makePdf(); return; }
     if (inLine(ua)) {
       const url = new URL(window.location.href);
       url.searchParams.set("openExternalBrowser", "1");
@@ -89,7 +96,7 @@ export default function PrintBar({ backHref, pdfHref }: { backHref: string; pdfH
     window.print();
     setTimeout(() => {
       window.removeEventListener("beforeprint", mark);
-      if (!started && !isIOS(ua)) { setStuck(true); if (pdfHref && pdf === "idle") makePdf(); } // get the PDF ready for the share sheet
+      if (!started && !isIOS(ua)) { setStuck(true); if (canPdf && pdf === "idle") makePdf(); } // get the PDF ready for the share sheet
     }, 1200);
   }
 
@@ -112,7 +119,7 @@ export default function PrintBar({ backHref, pdfHref }: { backHref: string; pdfH
       <div className="mx-auto flex max-w-3xl items-center justify-between gap-2 px-4 py-2">
         <button type="button" onClick={back} className="min-h-12 rounded-xl bg-surface px-4 font-semibold text-foreground ring-1 ring-black/15">{fromLine ? "เสร็จแล้ว" : "‹ กลับ"}</button>
         <div className="flex gap-2">
-          {pdfHref && !inLine(ua) && !iosShare && (
+          {canPdf && !inLine(ua) && !iosShare && (
             pdf instanceof File
               ? <button type="button" onClick={() => sharePdf(pdf)} className="min-h-12 rounded-xl bg-ink px-4 font-semibold text-white">แชร์ / บันทึก PDF</button>
               : <button type="button" onClick={() => makePdf()} disabled={pdf === "making"} className="min-h-12 rounded-xl bg-surface px-4 font-semibold text-foreground ring-1 ring-black/15 disabled:opacity-60">
@@ -120,11 +127,11 @@ export default function PrintBar({ backHref, pdfHref }: { backHref: string; pdfH
                 </button>
           )}
           <button type="button" onClick={print} className="min-h-12 rounded-xl bg-[var(--app-brand)] px-5 font-semibold text-white">
-            {iosShare ? (pdf === "making" ? "กำลังเตรียม…" : pdf instanceof File ? "พิมพ์ / บันทึก PDF" : "พิมพ์") : inLine(ua) ? (pdfHref ? "PDF สำหรับพิมพ์" : "เปิดในเบราว์เซอร์เพื่อพิมพ์") : "พิมพ์"}
+            {iosShare ? (pdf === "making" ? "กำลังเตรียม…" : pdf instanceof File ? "พิมพ์ / บันทึก PDF" : "พิมพ์") : inLine(ua) ? (canPdf ? "PDF สำหรับพิมพ์" : "เปิดในเบราว์เซอร์เพื่อพิมพ์") : "พิมพ์"}
           </button>
         </div>
       </div>
-      {inLine(ua) && !pdfHref && (
+      {inLine(ua) && !canPdf && (
         <p className="mx-auto max-w-3xl px-4 pb-2 text-[13px] text-muted">LINE สั่งพิมพ์ไม่ได้ ปุ่มนี้จะเปิดหน้านี้ใน Safari/Chrome ซึ่งอาจให้เข้าสู่ระบบครั้งแรก พิมพ์เสร็จแล้วกลับมาที่ LINE ได้เลย</p>
       )}
       {pdf instanceof File && !iosShare && (
@@ -139,7 +146,7 @@ export default function PrintBar({ backHref, pdfHref }: { backHref: string; pdfH
       {stuck && (
         <div role="alert" className="mx-auto max-w-3xl space-y-2 px-4 pb-3 text-sm text-foreground">
           <p className="font-semibold">หน้านี้เปิดอยู่ในแอป ซึ่งสั่งพิมพ์ไม่ได้</p>
-          {pdfHref && <p>ทางที่ง่ายที่สุด: แตะ <b>PDF</b> ด้านบน รอสักครู่ แล้วแตะ <b>แชร์ / บันทึก PDF</b> เลือก “พิมพ์” หรือ “บันทึกลงไฟล์”</p>}
+          {canPdf && <p>ทางที่ง่ายที่สุด: แตะ <b>PDF</b> ด้านบน รอสักครู่ แล้วแตะ <b>แชร์ / บันทึก PDF</b> เลือก “พิมพ์” หรือ “บันทึกลงไฟล์”</p>}
           <p>หรือเปิดใน{isAndroid(ua) ? " Chrome" : " Safari"} แล้วกดพิมพ์อีกครั้ง{isIOS(ua) ? " (หรือกดปุ่มเข็มทิศ 🧭 / เมนู ⋯ → “เปิดใน Safari”)" : " (หรือกดเมนู ⋮ → “เปิดในเบราว์เซอร์”)"}</p>
           <div className="grid grid-cols-2 gap-2">
             <button type="button" onClick={openInBrowser} className="min-h-12 rounded-xl bg-[var(--app-brand)] px-3 font-semibold text-white">
