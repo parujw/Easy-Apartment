@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { useProperty } from "@/components/property-provider";
 import { useData } from "@/components/data-provider";
 import PrintBar from "@/components/print-bar";
+import { screenPdf } from "@/lib/screen-pdf";
 import SendToLine from "@/components/send-to-line";
 import { todayBkk } from "@/lib/dates";
 import { chunk, cycleLabel, localPhone, METER_LABEL, parseSlipMeters, slipMeterKinds, slipTitle } from "@/lib/thai-format";
@@ -35,7 +36,10 @@ export default function Slips() {
 
   return (
     <main className="slips">
-      <PrintBar backHref="/meters" />
+      {/* PDF like the invoice (lib/screen-pdf.ts); key: remount when the sheets change so the iPhone
+          share sheet prepares the file of what is on screen now */}
+      <PrintBar key={`${slips.length}|${cycle}|${meters}|${roomParam ?? ""}`} backHref="/meters"
+        pdfFetch={slips.length > 0 ? () => screenPdf(roomParam ? `slip-${roomParam}` : "meter-slips") : undefined} />
       <MeterChoice current={meters} />
       {slips.length === 0 ? (
         <div className="empty">

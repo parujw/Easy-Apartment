@@ -4,6 +4,7 @@
 import { useSearchParams } from "next/navigation";
 import { useProperty } from "@/components/property-provider";
 import PrintBar from "@/components/print-bar";
+import { screenPdf } from "@/lib/screen-pdf";
 import SendToLine from "@/components/send-to-line";
 import { chunk, cycleLabel, localPhone, METER_LABEL, parseSlipMeters, SLIP_METER_OPTIONS, slipMeterKinds, slipTitle } from "@/lib/thai-format";
 
@@ -21,10 +22,12 @@ export default function BlankSlips() {
   const pagesParam = Number(sp.get("pages"));
   const pageCount = Number.isInteger(pagesParam) && pagesParam >= 1 ? Math.min(pagesParam, MAX_PAGES) : 1;
   const pages = chunk(Array.from({ length: pageCount * SLIPS_PER_PAGE }, (_, i) => i), SLIPS_PER_PAGE);
+  const searchKey = sp.toString();
 
   return (
     <main className="slips">
-      <PrintBar backHref="/meters" />
+      {/* PDF like the invoice (lib/screen-pdf.ts); key: a new file whenever the form changes the sheets */}
+      <PrintBar key={searchKey} backHref="/meters" pdfFetch={() => screenPdf("blank-slips")} />
       <form className="blank-setup" method="get">
         <p className="blank-setup-title">ใบเปล่าสำหรับอาคารอื่น</p>
         <p className="blank-setup-note">ช่องที่เว้นว่างจะพิมพ์เป็นเส้นให้ผู้เช่าเขียนเอง · ฟอร์มนี้ไม่ติดไปกับกระดาษ</p>
