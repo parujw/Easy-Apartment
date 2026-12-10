@@ -13,7 +13,8 @@ import Link from "next/link";
 import { Row } from "@/components/ui";
 import { hardGo } from "@/lib/nav";
 import { periodsBack } from "@/lib/insights";
-import { addRooms, roomDefaults, setMaintenanceStatus, updateProperty } from "@/lib/ops";
+import { addRooms, dueOnIssue, roomDefaults, setMaintenanceStatus, updateProperty } from "@/lib/ops";
+import { billsDueLater } from "@/lib/due";
 import { promptPayPayload } from "@/lib/promptpay";
 import { parseRoomNumbers } from "@/lib/rooms";
 import { billedRevenue } from "@/lib/carry";
@@ -233,6 +234,31 @@ type Topic = { key: string; label: string; hint?: string; owner?: boolean; write
 const M = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
 
 /** Money tab: this month's numbers on top, then one list — each topic opens as its own page. */
+/**
+ * One-time fix: open bills issued before "due on issue" still say pay next month.
+ * Shown only while there are such bills; one tap moves them to their issue date.
+ */
+function DueOnIssueNotice() {
+  const { property } = useProperty();
+  const { openBills } = useData();
+  const a = useAction();
+  const later = billsDueLater(openBills);
+  if (later.length === 0) return null;
+  return (
+    <div className="rounded-[20px] bg-surface p-4 ring-1 ring-line">
+      <p className="font-semibold">บิลค้าง {later.length} ใบ ยังให้จ่ายเดือนถัดไป</p>
+      <p className="mt-1 text-sm text-muted">
+        เช่น บิล ธ.ค. ครบกำหนด 5 ม.ค. ห้องจึงยังขึ้น “รอจ่าย” ไม่ขึ้น “เลยกำหนด” ·
+        ปรับให้ครบกำหนดตั้งแต่วันออกบิล ลิงก์บิลที่ส่งผู้เช่าเปลี่ยนตาม ยอดเงินไม่เปลี่ยน
+      </p>
+      <Btn className="mt-3 w-full" disabled={a.busy} onClick={() => a.run(async () => {
+        const n = await dueOnIssue(property, later);
+        return `ปรับแล้ว ${n} ใบ`;
+      })}>ปรับเป็นครบกำหนดวันออกบิล ({later.length} ใบ)</Btn>
+    </div>
+  );
+}
+
 export default function MorePage() {
   const { property, role } = useProperty();
   const { openBills } = useData();
@@ -288,6 +314,7 @@ export default function MorePage() {
       <p className="text-sm text-muted">{monthTh(period)}</p>
       <h1 className="-mt-3 text-[28px] font-bold tracking-tight">การเงิน</h1>
       {role === "viewer" && <p className="rounded-2xl bg-line p-3 text-sm text-ink-2">บัญชีนี้ดูได้อย่างเดียว</p>}
+      {role !== "viewer" && <DueOnIssueNotice />}
       <div className="grid grid-cols-2 gap-2">
         <div className="rounded-[20px] bg-surface p-4 ring-1 ring-line"><p className="text-sm text-muted">กำไรเดือนนี้</p><p className="num text-2xl font-bold text-brand">฿{thb(got - spent)}</p></div>
         <div className="rounded-[20px] bg-surface p-4 ring-1 ring-line"><p className="text-sm text-muted">รายจ่ายเดือนนี้</p><p className="num text-2xl font-bold">฿{thb(spent)}</p></div>

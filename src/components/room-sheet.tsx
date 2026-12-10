@@ -19,7 +19,7 @@ import { issueBill, moveIn, receivePayment, setBookingStatus, setCondition, void
 import { meterBill, total, type BillItem } from "@/lib/billing";
 import { carryAmount, carryOverBills, tenancyLeaseIds } from "@/lib/carry";
 import { readingsFor, roomState, type RoomState } from "@/lib/room-state";
-import { addDays, dueDateAfterPeriod, isoTh, monthRange, periodOf, todayBkk } from "@/lib/dates";
+import { addDays, isoTh, monthRange, periodOf, todayBkk } from "@/lib/dates";
 import { CONDITION_TH, METHOD_TH, balance, conditionOf, thb, type Bill, type Lease, type MeterReading, type Payment, type Room, type RoomCondition, type Tenant } from "@/lib/model";
 
 export type Panel =
@@ -309,7 +309,7 @@ function IssuePanel({ room, lease, tenant, setPanel, onClose, back, today, perio
         if (!items) return;
         const { start, end } = monthRange(period);
         const b = await issueBill(property, { room, tenantName: tenant?.fullName ?? "", tenantPhone: tenant?.phone ?? "", leaseId: lease.id, bookingId: null,
-          periodStart: start, periodEnd: end, dueDate: dueDateAfterPeriod(period, lease.dueDay), items,
+          periodStart: start, periodEnd: end, dueDate: today, items, // due the day it is issued (lib/due.ts)
           meter: { readOn: saved?.readOn ?? today, elec: elecCurr, water: waterCurr, id: saved?.id }, carryFrom: carry });
         setPanel({ name: "done", billId: b.id });
       })}>{items ? `ออกบิล ฿${thb(total(items))}` : error || "ใส่เลขไฟกับน้ำ"}</Btn>}>
