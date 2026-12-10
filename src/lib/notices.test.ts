@@ -35,14 +35,23 @@ test("formal letters get a whole page, the rest pair up two per sheet", () => {
   assert.deepEqual(pages.map((p) => p.map((x) => x.roomNo)), [["101"], ["102", "103"], ["104"], ["105"]]);
 });
 
-test("reminder message lists every open bill of the room with its link, and the total", () => {
+test("reminder message: สวัสดีครับ, every open bill, the total and the account — no links", () => {
   const [n] = buildNotices([
     bill({ id: "a", period: "2026-10", periodStart: "2026-10-01", dueDate: "2026-10-01" }),
     bill({ id: "b", period: "2026-11", periodStart: "2026-11-01", dueDate: "2026-11-01", paid: 1000 }),
   ], today);
-  const text = noticeMessage({ ...n, tenantName: "นายสมชาย ใจดี" }, { name: "อาคาร A", lineId: "@abc" }, (id) => `https://x/b/${id}`);
-  assert.match(text, /^เรียน คุณสมชาย ใจดี/);
-  assert.match(text, /ตุลาคม 2569 5,000 บาท https:\/\/x\/b\/a/);
+  const text = noticeMessage({ ...n, tenantName: "นายสมชาย ใจดี" },
+    { name: "อาคาร A", lineId: "@abc", payMethod: "กสิกรไทย", accountNo: "123-4-56789-0", accountName: "สมศรี" });
+  assert.match(text, /^สวัสดีครับ คุณสมชาย ใจดี/);
+  assert.match(text, /ตุลาคม 2569 5,000 บาท/);
   assert.match(text, /รวม 9,000 บาท/);
-  assert.match(text, /@abc/);
+  assert.match(text, /กรุณาชำระได้เลยผ่าน กสิกรไทย 123-4-56789-0 \(สมศรี\)/);
+  assert.doesNotMatch(text, /https?:|ค่ะ/);
+});
+
+test("reminder message falls back to PromptPay when there is no bank account", () => {
+  const [n] = buildNotices([bill({})], today);
+  const text = noticeMessage({ ...n, tenantName: "" }, { name: "อาคาร A", promptpayId: "0812345678" });
+  assert.match(text, /^สวัสดีครับ\n/);
+  assert.match(text, /กรุณาชำระได้เลยผ่าน พร้อมเพย์ 0812345678/);
 });

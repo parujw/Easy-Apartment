@@ -101,26 +101,29 @@ export function paginateNotices(notices: Notice[]): Notice[][] {
 }
 
 /**
- * Reminder text for one room (LINE / SMS), all its open bills in one message, same total as the notice.
- * Sent to the tenant only, so the name is used — unlike the printed notice. `link` gives each bill's
- * tenant link (its PromptPay QR carries that bill's exact amount).
+ * Reminder text for one room (LINE / SMS): every open bill, the same total as the notice, and the
+ * account to pay into. Sent to the tenant only, so the name is used — unlike the printed notice.
+ * No links: the owner wants a plain message, paid straight to the account.
  */
 export function noticeMessage(
   n: Notice & { tenantName: string },
-  property: { name: string; lineId?: string },
-  link: (billId: string) => string,
+  property: { name: string; lineId?: string; payMethod?: string; accountNo?: string; accountName?: string; promptpayId?: string },
 ): string {
   const late = n.maxDays > 0;
-  const who = n.tenantName.trim() ? `คุณ${n.tenantName.trim().replace(/^(คุณ|นาย|นางสาว|นาง|น\.ส\.)\s*/, "")}` : "คุณผู้เช่า";
+  const name = n.tenantName.trim().replace(/^(คุณ|นาย|นางสาว|นาง|น\.ส\.)\s*/, "");
+  const account = property.accountNo
+    ? [property.payMethod, property.accountNo, property.accountName ? `(${property.accountName})` : ""].filter(Boolean).join(" ")
+    : property.promptpayId
+      ? `พร้อมเพย์ ${property.promptpayId}${property.accountName ? ` (${property.accountName})` : ""}`
+      : "";
   const lines = [
-    late ? `เรียน ${who}` : `สวัสดีค่ะ ${who}`,
+    name ? `สวัสดีครับ คุณ${name}` : "สวัสดีครับ",
     `${property.name} ขอแจ้งยอดค่าเช่าห้อง ${n.roomNo}${late ? " ที่เกินกำหนดชำระ" : ""}`,
-    ...n.bills.map((b) => `• ${cycleLabel(cycleOf(b.periodStart), "full")} ${b.balance.toLocaleString("th-TH")} บาท ${link(b.id)}`),
+    ...n.bills.map((b) => `• ${cycleLabel(cycleOf(b.periodStart), "full")} ${b.balance.toLocaleString("th-TH")} บาท`),
     `รวม ${n.total.toLocaleString("th-TH")} บาท`,
-    late ? "รบกวนชำระโดยเร็ว หรือแจ้งกำหนดวันชำระกลับมาด้วยนะคะ" : "กรุณาชำระโดยเร็วค่ะ",
-    "เปิดลิงก์แล้วสแกน QR จ่ายได้เลย",
+    account ? `กรุณาชำระได้เลยผ่าน ${account}` : "กรุณาชำระได้เลยครับ",
   ];
   if (property.lineId) lines.push(`โอนแล้วส่งสลิปทางไลน์ ${property.lineId}`);
-  lines.push("หากชำระแล้ว ขออภัยและขอบคุณมากค่ะ 🙏");
+  lines.push("หากชำระแล้ว ขออภัยและขอบคุณมากครับ 🙏");
   return lines.join("\n");
 }
