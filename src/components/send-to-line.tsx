@@ -11,7 +11,8 @@ export default function SendToLine({ lineId, lineUrl }: { lineId?: string; lineU
   }, [lineUrl]);
   if (!lineId && !lineUrl) return null;
   return (
-    <div className="send">
+    // data-qr-pending: the QR is still being drawn — the PDF waits for it (lib/screen-pdf.ts)
+    <div className="send" data-qr-pending={lineUrl && !qr ? "" : undefined}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       {qr && <img src={qr} alt={`QR เพิ่มเพื่อนไลน์ ${lineId ?? ""}`} className="qr" />}
       <div className="send-body">

@@ -14,7 +14,7 @@ import PrintBar from "@/components/print-bar";
 import { todayBkk } from "@/lib/dates";
 import { NOTICE_FILTERS, buildNotices, paginateNotices } from "@/lib/notices";
 import { promptPayPayload } from "@/lib/promptpay";
-import { auth } from "@/lib/firebase";
+import { screenPdf } from "@/lib/screen-pdf";
 import NoticeSheets from "../../notice-sheets";
 
 export default function Notices() {
@@ -31,21 +31,8 @@ export default function Notices() {
   const sum = notices.reduce((s, n) => s + n.total, 0);
   const overdueRooms = notices.filter((n) => n.maxDays > 0).length;
 
-  // Like the invoice, "พิมพ์" hands over a PDF made on the server (window.print does nothing in home-screen
-  // apps and LINE). Only this signed-in screen can read the bills, so it sends the sheets it shows.
-  async function pdfFetch(): Promise<Response> {
-    const main = document.querySelector("main.slips")?.cloneNode(true) as HTMLElement | undefined;
-    if (!main) throw new Error("no sheets");
-    main.querySelectorAll(".print-bar, .notice-filter, .notice-summary").forEach((el) => el.remove());
-    const head = [...document.head.querySelectorAll('link[rel="stylesheet"], style')].map((el) => el.outerHTML).join("");
-    const html = `<!doctype html><html lang="th"><head><meta charset="utf-8"><base href="${location.origin}/">${head}</head>` +
-      `<body><div class="print-screen" style="font-family: Sarabun, sans-serif">${main.outerHTML}</div></body></html>`;
-    const token = await auth().currentUser?.getIdToken();
-    return fetch("/api/pdf/html", {
-      method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token ?? ""}` },
-      body: JSON.stringify({ html, name: room ? `notice-${room}` : "notices" }),
-    });
-  }
+  // "พิมพ์" hands over a server-made PDF of these sheets, like the invoice (lib/screen-pdf.ts)
+  const pdfFetch = () => screenPdf(room ? `notice-${room}` : "notices");
 
   // PromptPay QR with each room's exact total — scan and pay from the door, no amount to type.
   const [qr, setQr] = useState<Record<string, string>>({});
